@@ -1,15 +1,17 @@
 package com.casino.core.domain;
 
+import com.casino.core.game.GameType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
+import jakarta.persistence.UniqueConstraint;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -18,15 +20,20 @@ import org.hibernate.annotations.CreationTimestamp;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.UUID;
 
 @Entity
-@Table(name = "wallet_transactions")
+@Table(
+        name = "wallet_transactions",
+        uniqueConstraints = @UniqueConstraint(
+                name = "uq_wallet_tx_account_idempotency",
+                columnNames = {"account_id", "idempotency_key"}
+        )
+)
 @Getter
 @Setter
 @NoArgsConstructor
-@AllArgsConstructor
-@Builder
 @EqualsAndHashCode(onlyExplicitlyIncluded = true)
 public class WalletTransaction {
 
@@ -45,8 +52,15 @@ public class WalletTransaction {
     @Column(nullable = false)
     private String transactionType;
 
-    @Column(unique = true)
+    @Column(name = "idempotency_key")
     private String idempotencyKey;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "game_type", length = 32)
+    private GameType gameType;
+
+    @Column(name = "round_id")
+    private UUID roundId;
 
     @CreationTimestamp
     @Column(nullable = false, updatable = false)
@@ -55,19 +69,83 @@ public class WalletTransaction {
     public WalletTransaction() {
     }
 
+    public UUID getId() {
+        return id;
+    }
+
+    public void setId(UUID id) {
+        this.id = id;
+    }
+
+    public Account getAccount() {
+        return account;
+    }
+
     public void setAccount(Account account) {
         this.account = account;
+    }
+
+    public BigDecimal getAmount() {
+        return amount;
     }
 
     public void setAmount(BigDecimal amount) {
         this.amount = amount;
     }
 
+    public String getTransactionType() {
+        return transactionType;
+    }
+
     public void setTransactionType(String transactionType) {
         this.transactionType = transactionType;
     }
 
+    public String getIdempotencyKey() {
+        return idempotencyKey;
+    }
+
     public void setIdempotencyKey(String idempotencyKey) {
         this.idempotencyKey = idempotencyKey;
+    }
+
+    public GameType getGameType() {
+        return gameType;
+    }
+
+    public void setGameType(GameType gameType) {
+        this.gameType = gameType;
+    }
+
+    public UUID getRoundId() {
+        return roundId;
+    }
+
+    public void setRoundId(UUID roundId) {
+        this.roundId = roundId;
+    }
+
+    public Instant getCreatedAt() {
+        return createdAt;
+    }
+
+    public void setCreatedAt(Instant createdAt) {
+        this.createdAt = createdAt;
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) {
+            return true;
+        }
+        if (!(o instanceof WalletTransaction other)) {
+            return false;
+        }
+        return id != null && Objects.equals(id, other.id);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hashCode(id);
     }
 }

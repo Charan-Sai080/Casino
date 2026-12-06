@@ -2,22 +2,23 @@ package com.casino.core.controller;
 
 import com.casino.core.dto.TransactionRequest;
 import com.casino.core.service.WalletService;
-import org.springframework.web.bind.annotation.SessionAttribute;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
-
-import org.springframework.web.bind.annotation.RequestHeader;
-import org.springframework.data.redis.core.StringRedisTemplate;
-import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.SessionAttribute;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 
 @RestController
 @RequestMapping("/api/wallet")
@@ -32,39 +33,55 @@ public class WalletController {
         this.redisTemplate = redisTemplate;
     }
 
+    @GetMapping("/balance")
+    public ResponseEntity<BigDecimal> getBalance(
+            @SessionAttribute(name = "account_id", required = false) String accountIdStr) {
+        UUID accountId = SessionAccountHelper.parseAccountId(accountIdStr);
+        if (accountId == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+        return ResponseEntity.ok(walletService.getBalance(accountId));
+    }
+
     @PostMapping("/transactions")
     public ResponseEntity<BigDecimal> processTransaction(
-            @jakarta.validation.Valid @RequestBody TransactionRequest request, 
+            @jakarta.validation.Valid @RequestBody TransactionRequest request,
             @RequestHeader(value = "Idempotency-Key", required = false) String headerIdempotencyKey,
             @SessionAttribute(name = "account_id", required = false) String accountIdStr) {
-        
-        if (accountIdStr == null) {
+
+        UUID accountId = SessionAccountHelper.parseAccountId(accountIdStr);
+        if (accountId == null) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
 
         String idempotencyKey = headerIdempotencyKey != null ? headerIdempotencyKey : request.getIdempotencyKey();
+        if (idempotencyKey != null && idempotencyKey.isBlank()) {
+            idempotencyKey = null;
+        }
+        String idempotencyRedisKey = null;
+        String lockRedisKey = null;
 
         if (idempotencyKey != null) {
+            idempotencyRedisKey = "idempotency:wallet:" + accountId + ":" + idempotencyKey;
+            lockRedisKey = "lock:wallet:" + accountId + ":" + idempotencyKey;
             try {
-                String cached = redisTemplate.opsForValue().get("idempotency:" + idempotencyKey);
+                String cached = redisTemplate.opsForValue().get(idempotencyRedisKey);
                 if (cached != null) {
                     try {
                         return ResponseEntity.ok(new BigDecimal(cached));
                     } catch (NumberFormatException e) {
-                        logger.warn("Invalid cached value for idempotency key: {}", idempotencyKey, e);
+                        logger.warn("Invalid cached value for idempotency key: {}", idempotencyRedisKey, e);
                     }
                 }
-                
-                Boolean isNew = redisTemplate.opsForValue().setIfAbsent("lock:" + idempotencyKey, "PENDING", java.time.Duration.ofMinutes(1));
+
+                Boolean isNew = redisTemplate.opsForValue().setIfAbsent(lockRedisKey, "PENDING", Duration.ofMinutes(1));
                 if (Boolean.FALSE.equals(isNew)) {
                     return ResponseEntity.status(HttpStatus.CONFLICT).build();
                 }
             } catch (Exception e) {
-                logger.warn("Redis operations failed for idempotency key: {}", idempotencyKey, e);
+                logger.warn("Redis operations failed for idempotency key: {}", idempotencyRedisKey, e);
             }
         }
-        
-        UUID accountId = UUID.fromString(accountIdStr);
 
         BigDecimal newBalance = walletService.processTransaction(
                 accountId,
@@ -73,11 +90,11 @@ public class WalletController {
                 idempotencyKey
         );
 
-        if (idempotencyKey != null) {
+        if (idempotencyRedisKey != null) {
             try {
-                redisTemplate.opsForValue().set("idempotency:" + idempotencyKey, newBalance.toString(), 24, TimeUnit.HOURS);
+                redisTemplate.opsForValue().set(idempotencyRedisKey, newBalance.toString(), 24, TimeUnit.HOURS);
             } catch (Exception e) {
-                logger.warn("Redis set failed for idempotency key: {}", idempotencyKey, e);
+                logger.warn("Redis set failed for idempotency key: {}", idempotencyRedisKey, e);
             }
         }
 
