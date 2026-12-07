@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 
 export default function App() {
   const bootstrapSession = useCasinoStore((s) => s.bootstrapSession);
+  const isBootstrapping = useCasinoStore((s) => s.isBootstrapping);
   const bootstrapError = useCasinoStore((s) => s.bootstrapError);
 
   useEffect(() => {
@@ -34,14 +35,22 @@ export default function App() {
             </Button>
           </div>
         )}
-        <Routes>
-          <Route path="/" element={<Navigate to="/dice" replace />} />
-          <Route path="/dice" element={<DicePage />} />
-          <Route path="/blackjack" element={<BlackjackPage />} />
-          <Route path="/fairness" element={<FairnessPage />} />
-          <Route path="/stats" element={<StatsPage />} />
-          <Route path="*" element={<Navigate to="/dice" replace />} />
-        </Routes>
+        {isBootstrapping ? (
+          <div className="flex min-h-[50vh] items-center justify-center">
+            <div className="rounded-xl border border-gold/25 bg-felt-dark/70 px-6 py-4 text-sm text-gold-light">
+              Initializing CasinoCore session...
+            </div>
+          </div>
+        ) : (
+          <Routes>
+            <Route path="/" element={<Navigate to="/dice" replace />} />
+            <Route path="/dice" element={<DicePage />} />
+            <Route path="/blackjack" element={<BlackjackPage />} />
+            <Route path="/fairness" element={<FairnessPage />} />
+            <Route path="/stats" element={<StatsPage />} />
+            <Route path="*" element={<Navigate to="/dice" replace />} />
+          </Routes>
+        )}
       </Layout>
     </BrowserRouter>
   );
