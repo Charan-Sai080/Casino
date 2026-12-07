@@ -88,7 +88,7 @@ export default function Dice3D({
           animate={{ rotateX: animateX, rotateY: animateY }}
           transition={
             isRolling
-              ? { duration: 0.7, ease: 'linear', repeat: Infinity }
+              ? { duration: 0.5, ease: 'linear' }
               : { duration: 1.5, ease: [0.22, 1, 0.36, 1] }
           }
         >
