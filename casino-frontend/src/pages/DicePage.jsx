@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import Dice3D from '@/components/Dice3D';
 import { useCasinoStore } from '@/store/useCasinoStore';
+import { getDynamicBetStep } from '@/lib/utils';
 import {
   createIdempotencyKey,
   extractApiError,
@@ -58,14 +59,9 @@ const QUICK_CHIPS = [
 
 const diceBetSchema = z.object({
   betAmount: z.coerce
-    .number({ invalid_type_error: 'Enter a valid bet amount' })
-    .positive('Bet amount must be greater than 0')
-    .refine(
-      (val) =>
-        Number.isFinite(val) &&
-        Math.abs(val * 10000 - Math.round(val * 10000)) < 1e-6,
-      'Max 4 decimal places allowed'
-    ),
+    .number({ invalid_type_error: 'Enter a valid whole number' })
+    .int('Bet must be a whole number (no decimals)')
+    .min(1, 'Minimum bet is 1'),
   condition: z.enum(['UNDER', 'OVER']),
   target: z.coerce
     .number({ invalid_type_error: 'Enter a valid target' })
@@ -155,45 +151,50 @@ export default function DicePage() {
 
   const applyBetAmount = (nextVal) => {
     const prev = Number(watchedBet) || 0;
-    const clamped = Math.max(0.0001, Math.round(nextVal * 10000) / 10000);
+    const clamped = Math.max(1, Math.round(nextVal));
     setValue('betAmount', clamped, { shouldValidate: true });
     if (clamped !== prev) {
       playSound(clamped > prev ? 'bet-up' : 'bet-down');
     }
   };
 
+  const betStep = getDynamicBetStep(watchedBet);
+
   const handleStep = (delta) => {
-    const current = Number(watchedBet) || 0;
-    const next = Math.max(50, current + delta);
+    const current = Math.round(Number(watchedBet) || 0);
+    const next = Math.max(1, current + delta);
     const maxAllowed =
-      balance !== null && balance !== undefined ? Number(balance) : next;
+      balance !== null && balance !== undefined ? Math.floor(Number(balance)) : next;
     applyBetAmount(delta > 0 && maxAllowed > 0 ? Math.min(next, maxAllowed) : next);
   };
 
   const handleHalf = () => {
     const current = Number(watchedBet) || 0;
-    applyBetAmount(current > 0 ? current / 2 : 0.0001);
+    applyBetAmount(current > 1 ? Math.floor(current / 2) : 1);
   };
 
   const handleDouble = () => {
     const current = Number(watchedBet) || 0;
     const next = current > 0 ? current * 2 : 100;
     const maxAllowed =
-      balance !== null && balance !== undefined ? Number(balance) : next;
+      balance !== null && balance !== undefined ? Math.floor(Number(balance)) : next;
     applyBetAmount(Math.min(next, maxAllowed > 0 ? maxAllowed : next));
   };
 
   const handleMax = () => {
-    if (balance === null || balance === undefined || Number(balance) <= 0) {
+    if (balance === null || balance === undefined || Math.floor(Number(balance)) < 1) {
       toast.error('No available balance to bet.');
       return;
     }
-    const floored = Math.floor(Number(balance) * 10000) / 10000;
-    applyBetAmount(floored);
+    applyBetAmount(Math.floor(Number(balance)));
   };
 
   const onSubmit = async (values) => {
     if (isRolling || isSettling) return;
+    if (balance !== null && balance !== undefined && Number(values.betAmount) > Number(balance)) {
+      toast.error('Insufficient wallet balance for this bet.');
+      return;
+    }
 
     playSound('dice-roll');
     setIsRolling(true);
@@ -287,16 +288,16 @@ export default function DicePage() {
                     variant="outline"
                     size="sm"
                     disabled={isBusy}
-                    onClick={() => handleStep(-50)}
+                    onClick={() => handleStep(-betStep)}
                     className="border-gold/30 bg-felt-dark/80 px-2 font-mono text-white hover:bg-gold/20 hover:text-gold-light"
                   >
-                    -50
+                    -{betStep}
                   </Button>
                   <Input
                     id="betAmount"
                     type="number"
-                    step="50"
-                    min="0.0001"
+                    step="1"
+                    min="1"
                     disabled={isBusy}
                     className="border-gold/30 bg-felt-dark/90 font-mono text-white placeholder:text-white/40 focus-visible:border-gold"
                     {...register('betAmount')}
@@ -306,10 +307,10 @@ export default function DicePage() {
                     variant="outline"
                     size="sm"
                     disabled={isBusy}
-                    onClick={() => handleStep(50)}
+                    onClick={() => handleStep(betStep)}
                     className="border-gold/30 bg-felt-dark/80 px-2 font-mono text-white hover:bg-gold/20 hover:text-gold-light"
                   >
-                    +50
+                    +{betStep}
                   </Button>
                   <Button
                     type="button"
@@ -525,29 +526,21 @@ export default function DicePage() {
                 <DialogContent className="border-gold/30 bg-felt-dark text-white sm:max-w-lg">
                   <DialogHeader>
                     <DialogTitle className="font-heading text-xl text-gold">
-                      Dice Rules &amp; Edge Cases
+                      How to Play Dice
                     </DialogTitle>
                     <DialogDescription className="text-white/70">
-                      How payouts, boundaries, and fairness work in Provably Fair Dice.
+                      Super simple rules — pick a number and guess higher or lower!
                     </DialogDescription>
                   </DialogHeader>
                   <div className="space-y-3 text-sm text-white/85">
-                    <div>
-                      <h4 className="font-semibold text-gold-light">Core Rules</h4>
-                      <ul className="mt-1 list-disc space-y-1 pl-5 text-white/75">
-                        <li>Outcomes range uniformly from <span className="font-mono text-white">0.00</span> to <span className="font-mono text-white">99.99</span>.</li>
-                        <li>Target must be between <span className="font-mono text-white">1.00</span> and <span className="font-mono text-white">98.00</span> (max 2 decimals).</li>
-                        <li>Multiplier uses a <span className="font-mono text-white">1%</span> house edge: <span className="font-mono text-white">99.00 / winChance</span>.</li>
-                      </ul>
-                    </div>
-                    <div>
-                      <h4 className="font-semibold text-gold-light">Edge Cases &amp; Scenarios</h4>
-                      <ul className="mt-1 list-disc space-y-1 pl-5 text-white/75">
-                        <li><strong>Exact Target Match:</strong> Both <em>Roll Under</em> (<span className="font-mono text-white">roll &lt; target</span>) and <em>Roll Over</em> (<span className="font-mono text-white">roll &gt; target</span>) are strict. Landing exactly on your target is a <strong>loss</strong>.</li>
-                        <li><strong>Over Boundary:</strong> Since the max roll is <span className="font-mono text-white">99.99</span>, <em>Roll Over</em> win chance is <span className="font-mono text-white">99.99 - target</span>.</li>
-                        <li><strong>Insufficient Funds / Precision:</strong> Bets &gt; balance or with &gt; 4 decimal places are rejected without changing your balance.</li>
-                        <li><strong>Retries &amp; Fairness:</strong> Every bet uses an <span className="font-mono text-white">Idempotency-Key</span> to prevent double-charging, and every roll can be verified in <em>Fairness</em> once the seed is rotated.</li>
-                      </ul>
+                    <ol className="list-decimal space-y-2 pl-5 text-white/80">
+                      <li><strong>Pick your coins:</strong> Choose how many whole coins to bet (make sure you have enough in your wallet!).</li>
+                      <li><strong>Slide the bar:</strong> Pick any target number between <span className="font-mono text-white">1</span> and <span className="font-mono text-white">98</span>.</li>
+                      <li><strong>Guess Under or Over:</strong> Decide if the magic dice (from <span className="font-mono text-white">0</span> to <span className="font-mono text-white">99.99</span>) will land <strong>below</strong> or <strong>above</strong> your number.</li>
+                      <li><strong>Roll &amp; Win:</strong> If your guess is right, you win more coins! Harder guesses pay bigger prizes.</li>
+                    </ol>
+                    <div className="rounded-lg border border-gold/25 bg-black/25 p-3 text-xs text-white/75">
+                      <strong>Watch out:</strong> If the dice lands <em>exactly</em> on your number, you lose that round. Every roll is 100% fair and cannot be cheated!
                     </div>
                   </div>
                 </DialogContent>

@@ -71,6 +71,18 @@ public class BlackjackRound implements Persistable<UUID> {
     @Column(name = "doubled", nullable = false)
     private boolean doubled;
 
+    @Column(name = "split", nullable = false)
+    private boolean split;
+
+    @Column(name = "split_doubled", nullable = false)
+    private boolean splitDoubled;
+
+    @Column(name = "active_hand_index", nullable = false)
+    private int activeHandIndex;
+
+    @Column(name = "split_player_cards", nullable = false, length = 256)
+    private String splitPlayerCards = "";
+
     @Enumerated(EnumType.STRING)
     @Column(name = "state", nullable = false, length = 24)
     private BlackjackState state;
@@ -199,6 +211,38 @@ public class BlackjackRound implements Persistable<UUID> {
 
     public void setDoubled(boolean doubled) {
         this.doubled = doubled;
+    }
+
+    public boolean isSplit() {
+        return split;
+    }
+
+    public void setSplit(boolean split) {
+        this.split = split;
+    }
+
+    public boolean isSplitDoubled() {
+        return splitDoubled;
+    }
+
+    public void setSplitDoubled(boolean splitDoubled) {
+        this.splitDoubled = splitDoubled;
+    }
+
+    public int getActiveHandIndex() {
+        return activeHandIndex;
+    }
+
+    public void setActiveHandIndex(int activeHandIndex) {
+        this.activeHandIndex = activeHandIndex;
+    }
+
+    public String getSplitPlayerCards() {
+        return splitPlayerCards;
+    }
+
+    public void setSplitPlayerCards(String splitPlayerCards) {
+        this.splitPlayerCards = splitPlayerCards != null ? splitPlayerCards : "";
     }
 
     public BlackjackState getState() {
@@ -351,6 +395,14 @@ public class BlackjackRound implements Persistable<UUID> {
 
     public void setPlayerCardList(List<Card> cards) {
         this.playerCards = serializeCards(cards);
+    }
+
+    public List<Card> getSplitPlayerCardList() {
+        return deserializeCards(splitPlayerCards);
+    }
+
+    public void setSplitPlayerCardList(List<Card> cards) {
+        this.splitPlayerCards = serializeCards(cards);
     }
 
     public List<Card> getDealerCardList() {

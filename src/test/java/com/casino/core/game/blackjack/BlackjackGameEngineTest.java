@@ -735,6 +735,53 @@ class BlackjackGameEngineTest {
         assertEquals("PLAYER_WIN", payload.outcome());
     }
 
+    @Test
+    void splitPairPlaysBothHandsAndSettlesIndependently() {
+        // Player dealt 8S, 8D; Dealer dealt 9C, 8H (17).
+        // Split draws: Hand1 gets TC (18), Hand2 gets 6C (14 -> stands vs 17 -> loses).
+        // Hand1 (18) beats Dealer (17) -> wins 200; Hand2 (14) loses -> 0. Total payout = 200.
+        deckService.setTopCards("8S", "9C", "8D", "8H", "TC", "6C");
+        BlackjackRoundView started = engine.startRound(accountId, new StartBlackjackRequest(new BigDecimal("100.00")), "idem-split-start");
+        assertTrue(started.canSplit());
+        assertTrue(started.canSurrender());
+
+        BlackjackRoundView splitView = engine.performAction(accountId, started.roundId(), new BlackjackActionRequest(BlackjackAction.SPLIT), "act-split");
+        assertTrue(splitView.split());
+        assertEquals(0, splitView.activeHandIndex());
+        assertEquals(18, splitView.playerScore());
+        assertEquals(14, splitView.splitPlayerScore());
+        assertEquals(new BigDecimal("200.0000"), splitView.totalBet());
+        assertEquals(new BigDecimal("800.0000"), splitView.newBalance());
+        assertFalse(splitView.canSplit());
+        assertFalse(splitView.canSurrender());
+
+        // Stand Hand 1 -> advances to Hand 2
+        BlackjackRoundView hand2Turn = engine.performAction(accountId, started.roundId(), new BlackjackActionRequest(BlackjackAction.STAND), "act-split-stand-1");
+        assertEquals(BlackjackState.PLAYER_TURN, hand2Turn.state());
+        assertEquals(1, hand2Turn.activeHandIndex());
+
+        // Stand Hand 2 -> settles both hands against Dealer 17
+        BlackjackRoundView settled = engine.performAction(accountId, started.roundId(), new BlackjackActionRequest(BlackjackAction.STAND), "act-split-stand-2");
+        assertEquals(BlackjackState.COMPLETED, settled.state());
+        assertEquals(BlackjackOutcome.PLAYER_WIN, settled.outcome());
+        assertEquals(new BigDecimal("200.0000"), settled.payout());
+        assertEquals(new BigDecimal("1000.0000"), settled.newBalance());
+    }
+
+    @Test
+    void surrenderReturnsHalfBetAndCompletesRound() {
+        deckService.setTopCards("TS", "AC", "6D", "8H");
+        BlackjackRoundView started = engine.startRound(accountId, new StartBlackjackRequest(new BigDecimal("100.00")), "idem-surrender-start");
+        assertFalse(started.canSplit());
+        assertTrue(started.canSurrender());
+
+        BlackjackRoundView surrendered = engine.performAction(accountId, started.roundId(), new BlackjackActionRequest(BlackjackAction.SURRENDER), "act-surrender");
+        assertEquals(BlackjackState.COMPLETED, surrendered.state());
+        assertEquals(BlackjackOutcome.SURRENDER, surrendered.outcome());
+        assertEquals(new BigDecimal("50.0000"), surrendered.payout());
+        assertEquals(new BigDecimal("950.0000"), surrendered.newBalance());
+    }
+
     private static void setField(Object target, String fieldName, Object value) throws Exception {
         Field field = target.getClass().getDeclaredField(fieldName);
         field.setAccessible(true);

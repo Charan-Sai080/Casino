@@ -648,12 +648,17 @@ class BlackjackControllerTest {
                 new BigDecimal("50.0000"),
                 new BigDecimal("0.0000"),
                 false,
+                false,
+                false,
+                0,
                 new BigDecimal("950.0000"),
                 List.of(
                         CardView.visible(Card.fromCode("AS")),
                         CardView.visible(Card.fromCode("8D"))
                 ),
                 19,
+                List.of(),
+                0,
                 List.of(
                         CardView.visible(Card.fromCode("KC")),
                         CardView.hiddenCard()
@@ -662,6 +667,8 @@ class BlackjackControllerTest {
                 List.of(),
                 true,
                 true,
+                true,
+                false,
                 true,
                 "a".repeat(64),
                 "player-seed",
@@ -682,18 +689,25 @@ class BlackjackControllerTest {
                 totalBet,
                 payout,
                 doubled,
+                false,
+                false,
+                0,
                 new BigDecimal("1050.0000"),
                 List.of(
                         CardView.visible(Card.fromCode("AS")),
                         CardView.visible(Card.fromCode("9D"))
                 ),
                 20,
+                List.of(),
+                0,
                 List.of(
                         CardView.visible(Card.fromCode("KC")),
                         CardView.visible(Card.fromCode("8H"))
                 ),
                 18,
                 List.of(doubled ? BlackjackAction.DOUBLE_DOWN : BlackjackAction.STAND),
+                false,
+                false,
                 false,
                 false,
                 false,

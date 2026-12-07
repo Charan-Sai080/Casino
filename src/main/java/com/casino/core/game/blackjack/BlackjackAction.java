@@ -6,5 +6,7 @@ package com.casino.core.game.blackjack;
 public enum BlackjackAction {
     HIT,
     STAND,
-    DOUBLE_DOWN
+    DOUBLE_DOWN,
+    SPLIT,
+    SURRENDER
 }

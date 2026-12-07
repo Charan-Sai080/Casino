@@ -8,16 +8,19 @@ import {
   ChevronLeft,
   ChevronRight,
   Coins,
+  Flag,
   Hand,
   Info,
   Plus,
   RefreshCw,
   ShieldCheck,
   Sparkles,
+  Split,
 } from 'lucide-react';
 import CardComponent from '@/components/Card';
 import { useBlackjackSocket } from '@/hooks/useBlackjackSocket';
 import { useCasinoStore } from '@/store/useCasinoStore';
+import { getDynamicBetStep } from '@/lib/utils';
 import {
   createIdempotencyKey,
   extractApiError,
@@ -63,14 +66,9 @@ const QUICK_CHIPS = [
 
 const blackjackBetSchema = z.object({
   betAmount: z.coerce
-    .number({ invalid_type_error: 'Enter a valid bet amount' })
-    .positive('Bet amount must be greater than 0')
-    .refine(
-      (val) =>
-        Number.isFinite(val) &&
-        Math.abs(val * 10000 - Math.round(val * 10000)) < 1e-6,
-      'Max 4 decimal places allowed'
-    ),
+    .number({ invalid_type_error: 'Enter a valid whole number' })
+    .int('Bet must be a whole number (no decimals)')
+    .min(1, 'Minimum bet is 1'),
 });
 
 function getOutcomeMeta(outcome) {
@@ -113,6 +111,14 @@ function getOutcomeMeta(outcome) {
         detail: 'Player Busts',
         badgeClass: 'border-lose/50 bg-lose/20 text-lose',
         bannerClass: 'border-lose/50 bg-lose/20 text-red-200',
+        tone: 'loss',
+      };
+    case 'SURRENDER':
+      return {
+        label: 'SURRENDER',
+        detail: 'Surrendered — Half Bet Returned',
+        badgeClass: 'border-amber-400/50 bg-amber-500/20 text-amber-200',
+        bannerClass: 'border-amber-400/50 bg-amber-500/20 text-amber-100',
         tone: 'loss',
       };
     case 'DEALER_WIN':
@@ -252,39 +258,49 @@ export default function BlackjackPage() {
 
   const applyBetAmount = (nextVal) => {
     const prev = Number(watchedBet) || 0;
-    const clamped = Math.max(0.0001, Math.round(nextVal * 10000) / 10000);
+    const clamped = Math.max(1, Math.round(nextVal));
     setValue('betAmount', clamped, { shouldValidate: true });
     if (clamped !== prev) {
       playSound(clamped > prev ? 'bet-up' : 'bet-down');
     }
   };
 
+  const betStep = getDynamicBetStep(watchedBet);
+
   const handleStep = (delta) => {
-    const current = Number(watchedBet) || 0;
-    const next = Math.max(50, current + delta);
+    const current = Math.round(Number(watchedBet) || 0);
+    const next = Math.max(1, current + delta);
     const maxAllowed =
-      balance !== null && balance !== undefined ? Number(balance) : next;
+      balance !== null && balance !== undefined ? Math.floor(Number(balance)) : next;
     applyBetAmount(delta > 0 && maxAllowed > 0 ? Math.min(next, maxAllowed) : next);
   };
 
   const handleHalf = () => {
     const current = Number(watchedBet) || 0;
-    if (current > 0) applyBetAmount(current / 2);
+    if (current > 0) applyBetAmount(Math.max(1, Math.floor(current / 2)));
   };
 
   const handleDouble = () => {
     const current = Number(watchedBet) || 0;
-    if (current > 0) applyBetAmount(current * 2);
+    if (current > 0) {
+      const next = current * 2;
+      const maxAllowed = balance != null ? Math.floor(Number(balance)) : next;
+      applyBetAmount(maxAllowed > 0 ? Math.min(next, maxAllowed) : next);
+    }
   };
 
   const handleMax = () => {
-    if (balance != null && balance > 0) {
-      applyBetAmount(balance);
+    if (balance != null && Math.floor(Number(balance)) >= 1) {
+      applyBetAmount(Math.floor(Number(balance)));
     }
   };
 
   const onDeal = async (values) => {
     if (isDealing || isPlayerTurn) return;
+    if (balance != null && Number(values.betAmount) > Number(balance)) {
+      toast.error('Insufficient wallet balance for this bet.');
+      return;
+    }
 
     setIsDealing(true);
     playSound('deal');
@@ -432,7 +448,8 @@ export default function BlackjackPage() {
                       <h4 className="font-semibold text-gold-light">Edge Cases &amp; House Rules</h4>
                       <ul className="mt-1 list-disc space-y-1 pl-5 text-white/75">
                         <li><strong>Push (Tie) = Bet Lost:</strong> If your final score ties the dealer&rsquo;s (including mutual natural 21), the house wins ties and the bet is <strong>not returned</strong>.</li>
-                        <li><strong>No Split / No Surrender:</strong> Splitting pairs and early/late surrender are not available.</li>
+                        <li><strong>Split Pairs:</strong> On your initial 2-card hand, if both cards have the same point value (e.g. 8-8, K-Q), you may split into two independent hands by matching your initial bet.</li>
+                        <li><strong>Surrender:</strong> On your initial 2-card hand, you may forfeit immediately to recover <span className="font-mono text-white">50%</span> of your bet.</li>
                         <li><strong>Double Down:</strong> Doubles your bet (<span className="font-mono text-white">2x</span>), deals 1 card, and automatically stands. Only available on your initial 2-card hand if balance covers the extra bet.</li>
                         <li><strong>Hidden Hole Card &amp; Reconnect:</strong> The dealer&rsquo;s second card stays masked (<span className="font-mono text-white">??</span>) until settlement. Refreshing mid-hand automatically restores your active round.</li>
                       </ul>
@@ -500,32 +517,84 @@ export default function BlackjackPage() {
             {!isCompleted && <div className="my-5 border-t border-gold/15" />}
 
             {/* Player Hand Area */}
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold uppercase tracking-widest text-white/60">
-                  Player Hand
-                </span>
-                <Badge className="border-gold/30 bg-felt-dark/90 font-mono text-xs text-gold-light">
-                  Score: {round ? round.playerScore : '—'}
-                </Badge>
+            {round?.split ? (
+              <div className="grid gap-4 md:grid-cols-2">
+                {[
+                  {
+                    label: 'Hand 1',
+                    cards: playerCards,
+                    score: round.playerScore,
+                    active: isPlayerTurn && round.activeHandIndex === 0,
+                  },
+                  {
+                    label: 'Hand 2',
+                    cards: round.splitPlayerCards ?? [],
+                    score: round.splitPlayerScore ?? 0,
+                    active: isPlayerTurn && round.activeHandIndex === 1,
+                  },
+                ].map((hand) => (
+                  <div
+                    key={hand.label}
+                    className={`space-y-3 rounded-xl border p-3 transition ${
+                      hand.active
+                        ? 'border-gold bg-gold/10'
+                        : 'border-gold/15 bg-black/20'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-white/75">
+                        {hand.label}
+                        {hand.active && (
+                          <Badge className="bg-gold px-1.5 py-0 text-[10px] font-bold text-felt-dark">
+                            ACTIVE
+                          </Badge>
+                        )}
+                      </span>
+                      <Badge className="border-gold/30 bg-felt-dark/90 font-mono text-xs text-gold-light">
+                        Score: {hand.score}
+                      </Badge>
+                    </div>
+                    <div className="flex min-h-[112px] flex-wrap items-center gap-2.5">
+                      {hand.cards.map((card, idx) => (
+                        <CardComponent
+                          key={`${hand.label}-${idx}-${card.code}`}
+                          card={card}
+                          index={idx}
+                          compact
+                        />
+                      ))}
+                    </div>
+                  </div>
+                ))}
               </div>
+            ) : (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold uppercase tracking-widest text-white/60">
+                    Player Hand
+                  </span>
+                  <Badge className="border-gold/30 bg-felt-dark/90 font-mono text-xs text-gold-light">
+                    Score: {round ? round.playerScore : '—'}
+                  </Badge>
+                </div>
 
-              <div className="flex min-h-[120px] flex-wrap items-center gap-3 rounded-xl border border-gold/15 bg-black/20 p-4 sm:min-h-[144px]">
-                {playerCards.length === 0 ? (
-                  <p className="w-full text-center text-sm text-white/40">
-                    Your cards will appear here
-                  </p>
-                ) : (
-                  playerCards.map((card, idx) => (
-                    <CardComponent
-                      key={`player-${idx}-${card.code}`}
-                      card={card}
-                      index={idx}
-                    />
-                  ))
-                )}
+                <div className="flex min-h-[120px] flex-wrap items-center gap-3 rounded-xl border border-gold/15 bg-black/20 p-4 sm:min-h-[144px]">
+                  {playerCards.length === 0 ? (
+                    <p className="w-full text-center text-sm text-white/40">
+                      Your cards will appear here
+                    </p>
+                  ) : (
+                    playerCards.map((card, idx) => (
+                      <CardComponent
+                        key={`player-${idx}-${card.code}`}
+                        card={card}
+                        index={idx}
+                      />
+                    ))
+                  )}
+                </div>
               </div>
-            </div>
+            )}
           </div>
 
           {/* Controls Area */}
@@ -558,10 +627,32 @@ export default function BlackjackPage() {
                 variant="outline"
                 disabled={!round?.canDoubleDown || isActing}
                 onClick={() => handleAction('DOUBLE_DOWN')}
-                className="min-w-[160px] border-amber-400/50 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25 hover:text-amber-100 disabled:opacity-45"
+                className="min-w-[150px] border-amber-400/50 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25 hover:text-amber-100 disabled:opacity-45"
               >
                 <Coins className="mr-1.5 h-4 w-4" />
                 DOUBLE DOWN
+              </Button>
+              <Button
+                type="button"
+                size="lg"
+                variant="outline"
+                disabled={!round?.canSplit || isActing}
+                onClick={() => handleAction('SPLIT')}
+                className="min-w-[120px] border-sky-400/50 bg-sky-500/15 text-sky-200 hover:bg-sky-500/25 hover:text-sky-100 disabled:opacity-45"
+              >
+                <Split className="mr-1.5 h-4 w-4" />
+                SPLIT
+              </Button>
+              <Button
+                type="button"
+                size="lg"
+                variant="outline"
+                disabled={!round?.canSurrender || isActing}
+                onClick={() => handleAction('SURRENDER')}
+                className="min-w-[140px] border-red-400/50 bg-red-500/15 text-red-200 hover:bg-red-500/25 hover:text-red-100 disabled:opacity-45"
+              >
+                <Flag className="mr-1.5 h-4 w-4" />
+                SURRENDER
               </Button>
             </div>
           ) : (
@@ -588,16 +679,16 @@ export default function BlackjackPage() {
                     variant="outline"
                     size="sm"
                     disabled={isDealing}
-                    onClick={() => handleStep(-50)}
+                    onClick={() => handleStep(-betStep)}
                     className="border-gold/30 bg-felt-dark/80 px-2 font-mono text-white hover:bg-gold/20 hover:text-gold-light"
                   >
-                    -50
+                    -{betStep}
                   </Button>
                   <Input
                     id="bj-betAmount"
                     type="number"
-                    step="50"
-                    min="0.0001"
+                    step="1"
+                    min="1"
                     disabled={isDealing}
                     className="border-gold/30 bg-felt-dark/90 font-mono text-white placeholder:text-white/40 focus-visible:border-gold"
                     {...register('betAmount')}
@@ -607,10 +698,10 @@ export default function BlackjackPage() {
                     variant="outline"
                     size="sm"
                     disabled={isDealing}
-                    onClick={() => handleStep(50)}
+                    onClick={() => handleStep(betStep)}
                     className="border-gold/30 bg-felt-dark/80 px-2 font-mono text-white hover:bg-gold/20 hover:text-gold-light"
                   >
-                    +50
+                    +{betStep}
                   </Button>
                   <Button
                     type="button"

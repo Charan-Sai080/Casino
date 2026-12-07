@@ -224,24 +224,56 @@ public class BlackjackGameEngine {
 
         List<Card> deck = round.getDeckCardList();
         List<Card> playerCards = new ArrayList<>(round.getPlayerCardList());
+        List<Card> splitPlayerCards = new ArrayList<>(round.getSplitPlayerCardList());
         List<Card> dealerCards = new ArrayList<>(round.getDealerCardList());
         List<BlackjackAction> actions = new ArrayList<>(round.getActionHistoryList());
         int drawIndex = round.getNextDrawIndex();
 
         BigDecimal finalBalance;
-        switch (request.action()) {
-            case HIT -> {
-                playerCards.add(drawNextCard(deck, drawIndex++));
-                actions.add(BlackjackAction.HIT);
-                int playerScore = BlackjackHandEvaluator.calculateScore(playerCards);
-                if (playerScore > BLACKJACK_SCORE) {
-                    round.setState(BlackjackState.COMPLETED);
-                    round.setOutcome(BlackjackOutcome.PLAYER_BUST);
-                    round.setPayout(ZERO_PAYOUT);
-                    round.setCompletedAt(Instant.now());
-                    round.setNextDrawIndex(drawIndex);
-                    finalBalance = walletTransactionRepository.getBalanceForAccount(accountId);
-                } else if (playerScore == BLACKJACK_SCORE) {
+        if (round.isSplit()) {
+            finalBalance = performSplitHandAction(
+                    accountId,
+                    round,
+                    request.action(),
+                    deck,
+                    playerCards,
+                    splitPlayerCards,
+                    dealerCards,
+                    actions,
+                    drawIndex,
+                    normalizedActionKey
+            );
+        } else {
+            switch (request.action()) {
+                case HIT -> {
+                    playerCards.add(drawNextCard(deck, drawIndex++));
+                    actions.add(BlackjackAction.HIT);
+                    int playerScore = BlackjackHandEvaluator.calculateScore(playerCards);
+                    if (playerScore > BLACKJACK_SCORE) {
+                        round.setState(BlackjackState.COMPLETED);
+                        round.setOutcome(BlackjackOutcome.PLAYER_BUST);
+                        round.setPayout(ZERO_PAYOUT);
+                        round.setCompletedAt(Instant.now());
+                        round.setNextDrawIndex(drawIndex);
+                        finalBalance = walletTransactionRepository.getBalanceForAccount(accountId);
+                    } else if (playerScore == BLACKJACK_SCORE) {
+                        finalBalance = resolveDealerTurnAndSettle(
+                                accountId,
+                                round,
+                                deck,
+                                playerCards,
+                                dealerCards,
+                                drawIndex,
+                                normalizedActionKey,
+                                null
+                        );
+                    } else {
+                        round.setNextDrawIndex(drawIndex);
+                        finalBalance = walletTransactionRepository.getBalanceForAccount(accountId);
+                    }
+                }
+                case STAND -> {
+                    actions.add(BlackjackAction.STAND);
                     finalBalance = resolveDealerTurnAndSettle(
                             accountId,
                             round,
@@ -252,69 +284,102 @@ public class BlackjackGameEngine {
                             normalizedActionKey,
                             null
                     );
-                } else {
-                    round.setNextDrawIndex(drawIndex);
-                    finalBalance = walletTransactionRepository.getBalanceForAccount(accountId);
                 }
-            }
-            case STAND -> {
-                actions.add(BlackjackAction.STAND);
-                finalBalance = resolveDealerTurnAndSettle(
-                        accountId,
-                        round,
-                        deck,
-                        playerCards,
-                        dealerCards,
-                        drawIndex,
-                        normalizedActionKey,
-                        null
-                );
-            }
-            case DOUBLE_DOWN -> {
-                if (playerCards.size() != 2 || round.isDoubled()) {
-                    throw new IllegalStateException("DOUBLE_DOWN is only allowed on the initial 2-card hand");
-                }
-                BigDecimal balanceAfterDoubleDebit = gameSettlementService.debitBet(
-                        accountId,
-                        round.getInitialBet(),
-                        GameType.BLACKJACK,
-                        round.getId(),
-                        normalizedActionKey
-                );
-                round.setDoubled(true);
-                round.setTotalBet(
-                        round.getInitialBet()
-                                .multiply(DOUBLE_BET_MULTIPLIER)
-                                .setScale(AMOUNT_SCALE, RoundingMode.HALF_EVEN)
-                );
-
-                playerCards.add(drawNextCard(deck, drawIndex++));
-                actions.add(BlackjackAction.DOUBLE_DOWN);
-
-                if (BlackjackHandEvaluator.calculateScore(playerCards) > BLACKJACK_SCORE) {
-                    round.setState(BlackjackState.COMPLETED);
-                    round.setOutcome(BlackjackOutcome.PLAYER_BUST);
-                    round.setPayout(ZERO_PAYOUT);
-                    round.setCompletedAt(Instant.now());
-                    round.setNextDrawIndex(drawIndex);
-                    finalBalance = balanceAfterDoubleDebit;
-                } else {
-                    finalBalance = resolveDealerTurnAndSettle(
+                case DOUBLE_DOWN -> {
+                    if (playerCards.size() != 2 || round.isDoubled()) {
+                        throw new IllegalStateException("DOUBLE_DOWN is only allowed on the initial 2-card hand");
+                    }
+                    BigDecimal balanceAfterDoubleDebit = gameSettlementService.debitBet(
                             accountId,
-                            round,
-                            deck,
-                            playerCards,
-                            dealerCards,
-                            drawIndex,
-                            normalizedActionKey,
-                            balanceAfterDoubleDebit
+                            round.getInitialBet(),
+                            GameType.BLACKJACK,
+                            round.getId(),
+                            normalizedActionKey
+                    );
+                    round.setDoubled(true);
+                    round.setTotalBet(
+                            round.getInitialBet()
+                                    .multiply(DOUBLE_BET_MULTIPLIER)
+                                    .setScale(AMOUNT_SCALE, RoundingMode.HALF_EVEN)
+                    );
+
+                    playerCards.add(drawNextCard(deck, drawIndex++));
+                    actions.add(BlackjackAction.DOUBLE_DOWN);
+
+                    if (BlackjackHandEvaluator.calculateScore(playerCards) > BLACKJACK_SCORE) {
+                        round.setState(BlackjackState.COMPLETED);
+                        round.setOutcome(BlackjackOutcome.PLAYER_BUST);
+                        round.setPayout(ZERO_PAYOUT);
+                        round.setCompletedAt(Instant.now());
+                        round.setNextDrawIndex(drawIndex);
+                        finalBalance = balanceAfterDoubleDebit;
+                    } else {
+                        finalBalance = resolveDealerTurnAndSettle(
+                                accountId,
+                                round,
+                                deck,
+                                playerCards,
+                                dealerCards,
+                                drawIndex,
+                                normalizedActionKey,
+                                balanceAfterDoubleDebit
+                        );
+                    }
+                }
+                case SPLIT -> {
+                    if (!actions.isEmpty() || !BlackjackHandEvaluator.canSplit(playerCards)) {
+                        throw new IllegalStateException("SPLIT is only allowed on an initial pair");
+                    }
+                    BigDecimal balanceAfterSplitDebit = gameSettlementService.debitBet(
+                            accountId,
+                            round.getInitialBet(),
+                            GameType.BLACKJACK,
+                            round.getId(),
+                            normalizedActionKey
+                    );
+                    Card firstCard = playerCards.get(0);
+                    Card secondCard = playerCards.get(1);
+                    playerCards.clear();
+                    playerCards.add(firstCard);
+                    playerCards.add(drawNextCard(deck, drawIndex++));
+
+                    splitPlayerCards.clear();
+                    splitPlayerCards.add(secondCard);
+                    splitPlayerCards.add(drawNextCard(deck, drawIndex++));
+
+                    round.setSplit(true);
+                    round.setActiveHandIndex(0);
+                    round.setTotalBet(round.getTotalBet().add(round.getInitialBet()).setScale(AMOUNT_SCALE, RoundingMode.HALF_EVEN));
+                    round.setNextDrawIndex(drawIndex);
+                    actions.add(BlackjackAction.SPLIT);
+                    finalBalance = balanceAfterSplitDebit;
+                }
+                case SURRENDER -> {
+                    if (!actions.isEmpty() || playerCards.size() != 2) {
+                        throw new IllegalStateException("SURRENDER is only allowed on the initial 2-card hand");
+                    }
+                    BigDecimal surrenderRefund = round.getInitialBet()
+                            .multiply(new BigDecimal("0.5000"))
+                            .setScale(AMOUNT_SCALE, RoundingMode.HALF_EVEN);
+                    round.setState(BlackjackState.COMPLETED);
+                    round.setOutcome(BlackjackOutcome.SURRENDER);
+                    round.setPayout(surrenderRefund);
+                    round.setCompletedAt(Instant.now());
+                    actions.add(BlackjackAction.SURRENDER);
+                    finalBalance = gameSettlementService.creditWin(
+                            accountId,
+                            surrenderRefund,
+                            GameType.BLACKJACK,
+                            round.getId(),
+                            normalizedActionKey
                     );
                 }
+                default -> throw new IllegalArgumentException("Unsupported BlackjackAction: " + request.action());
             }
-            default -> throw new IllegalArgumentException("Unsupported BlackjackAction: " + request.action());
         }
 
         round.setPlayerCardList(playerCards);
+        round.setSplitPlayerCardList(splitPlayerCards);
         round.setDealerCardList(dealerCards);
         round.setActionHistoryList(actions);
         round.setActionCount(actions.size());
@@ -423,6 +488,137 @@ public class BlackjackGameEngine {
         return fallbackBalance != null
                 ? fallbackBalance
                 : walletTransactionRepository.getBalanceForAccount(accountId);
+    }
+
+    private BigDecimal performSplitHandAction(UUID accountId,
+                                              BlackjackRound round,
+                                              BlackjackAction action,
+                                              List<Card> deck,
+                                              List<Card> hand1,
+                                              List<Card> hand2,
+                                              List<Card> dealerCards,
+                                              List<BlackjackAction> actions,
+                                              int startingDrawIndex,
+                                              String actionKey) {
+        if (action == BlackjackAction.SPLIT || action == BlackjackAction.SURRENDER) {
+            throw new IllegalStateException(action + " is not allowed after splitting");
+        }
+        int handIndex = round.getActiveHandIndex();
+        List<Card> activeHand = handIndex == 1 ? hand2 : hand1;
+        boolean alreadyDoubled = handIndex == 1 ? round.isSplitDoubled() : round.isDoubled();
+        int drawIndex = startingDrawIndex;
+        BigDecimal latestBalance = null;
+        boolean handFinished = false;
+
+        switch (action) {
+            case HIT -> {
+                activeHand.add(drawNextCard(deck, drawIndex++));
+                actions.add(BlackjackAction.HIT);
+                if (BlackjackHandEvaluator.calculateScore(activeHand) >= BLACKJACK_SCORE) {
+                    handFinished = true;
+                }
+            }
+            case STAND -> {
+                actions.add(BlackjackAction.STAND);
+                handFinished = true;
+            }
+            case DOUBLE_DOWN -> {
+                if (activeHand.size() != 2 || alreadyDoubled) {
+                    throw new IllegalStateException("DOUBLE_DOWN is only allowed on an initial 2-card split hand");
+                }
+                latestBalance = gameSettlementService.debitBet(
+                        accountId,
+                        round.getInitialBet(),
+                        GameType.BLACKJACK,
+                        round.getId(),
+                        actionKey
+                );
+                if (handIndex == 1) {
+                    round.setSplitDoubled(true);
+                } else {
+                    round.setDoubled(true);
+                }
+                round.setTotalBet(round.getTotalBet().add(round.getInitialBet()).setScale(AMOUNT_SCALE, RoundingMode.HALF_EVEN));
+                activeHand.add(drawNextCard(deck, drawIndex++));
+                actions.add(BlackjackAction.DOUBLE_DOWN);
+                handFinished = true;
+            }
+            default -> throw new IllegalArgumentException("Unsupported BlackjackAction: " + action);
+        }
+
+        round.setNextDrawIndex(drawIndex);
+        if (!handFinished) {
+            return latestBalance != null ? latestBalance : walletTransactionRepository.getBalanceForAccount(accountId);
+        }
+        if (handIndex == 0) {
+            round.setActiveHandIndex(1);
+            return latestBalance != null ? latestBalance : walletTransactionRepository.getBalanceForAccount(accountId);
+        }
+
+        return resolveSplitAndSettle(accountId, round, deck, hand1, hand2, dealerCards, drawIndex, actionKey, latestBalance);
+    }
+
+    private BigDecimal resolveSplitAndSettle(UUID accountId,
+                                             BlackjackRound round,
+                                             List<Card> deck,
+                                             List<Card> hand1,
+                                             List<Card> hand2,
+                                             List<Card> dealerCards,
+                                             int startingDrawIndex,
+                                             String settlementKey,
+                                             BigDecimal fallbackBalance) {
+        int score1 = BlackjackHandEvaluator.calculateScore(hand1);
+        int score2 = BlackjackHandEvaluator.calculateScore(hand2);
+        boolean hand1Bust = score1 > BLACKJACK_SCORE;
+        boolean hand2Bust = score2 > BLACKJACK_SCORE;
+
+        round.setState(BlackjackState.COMPLETED);
+        round.setCompletedAt(Instant.now());
+
+        if (hand1Bust && hand2Bust) {
+            round.setNextDrawIndex(startingDrawIndex);
+            round.setOutcome(BlackjackOutcome.PLAYER_BUST);
+            round.setPayout(ZERO_PAYOUT);
+            return fallbackBalance != null ? fallbackBalance : walletTransactionRepository.getBalanceForAccount(accountId);
+        }
+
+        int drawIndex = startingDrawIndex;
+        while (BlackjackHandEvaluator.calculateScore(dealerCards) < DEALER_STAND_SCORE) {
+            dealerCards.add(drawNextCard(deck, drawIndex++));
+        }
+        round.setNextDrawIndex(drawIndex);
+        int dealerScore = BlackjackHandEvaluator.calculateScore(dealerCards);
+
+        BigDecimal bet1 = round.isDoubled()
+                ? round.getInitialBet().multiply(DOUBLE_BET_MULTIPLIER)
+                : round.getInitialBet();
+        BigDecimal bet2 = round.isSplitDoubled()
+                ? round.getInitialBet().multiply(DOUBLE_BET_MULTIPLIER)
+                : round.getInitialBet();
+
+        BigDecimal totalPayout = ZERO_PAYOUT;
+        if (!hand1Bust && (dealerScore > BLACKJACK_SCORE || score1 > dealerScore)) {
+            totalPayout = totalPayout.add(bet1.multiply(WIN_PAYOUT_MULTIPLIER));
+        }
+        if (!hand2Bust && (dealerScore > BLACKJACK_SCORE || score2 > dealerScore)) {
+            totalPayout = totalPayout.add(bet2.multiply(WIN_PAYOUT_MULTIPLIER));
+        }
+        totalPayout = totalPayout.setScale(AMOUNT_SCALE, RoundingMode.HALF_EVEN);
+
+        round.setPayout(totalPayout);
+        if (totalPayout.compareTo(BigDecimal.ZERO) > 0) {
+            round.setOutcome(BlackjackOutcome.PLAYER_WIN);
+            return gameSettlementService.creditWin(
+                    accountId,
+                    totalPayout,
+                    GameType.BLACKJACK,
+                    round.getId(),
+                    settlementKey
+            );
+        }
+
+        round.setOutcome(BlackjackOutcome.DEALER_WIN);
+        return fallbackBalance != null ? fallbackBalance : walletTransactionRepository.getBalanceForAccount(accountId);
     }
 
     private void emitGameResolved(UUID accountId, BlackjackRound savedRound) {

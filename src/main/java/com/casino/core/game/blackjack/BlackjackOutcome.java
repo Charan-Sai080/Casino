@@ -9,5 +9,6 @@ public enum BlackjackOutcome {
     DEALER_WIN,
     PUSH,
     PLAYER_BUST,
-    DEALER_BUST
+    DEALER_BUST,
+    SURRENDER
 }

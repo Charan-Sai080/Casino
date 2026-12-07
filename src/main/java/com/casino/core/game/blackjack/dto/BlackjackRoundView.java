@@ -25,15 +25,22 @@ public record BlackjackRoundView(
         BigDecimal totalBet,
         BigDecimal payout,
         boolean doubled,
+        boolean split,
+        boolean splitDoubled,
+        int activeHandIndex,
         BigDecimal newBalance,
         List<CardView> playerCards,
         int playerScore,
+        List<CardView> splitPlayerCards,
+        int splitPlayerScore,
         List<CardView> dealerCards,
         int dealerScore,
         List<BlackjackAction> actions,
         boolean canHit,
         boolean canStand,
         boolean canDoubleDown,
+        boolean canSplit,
+        boolean canSurrender,
         String serverSeedHash,
         String clientSeed,
         long nonce,
@@ -47,6 +54,7 @@ public record BlackjackRoundView(
         }
 
         List<Card> playerCardList = round.getPlayerCardList();
+        List<Card> splitCardList = round.getSplitPlayerCardList();
         List<Card> dealerCardList = round.getDealerCardList();
         List<BlackjackAction> actionList = round.getActionHistoryList();
 
@@ -54,6 +62,11 @@ public record BlackjackRoundView(
                 .map(CardView::visible)
                 .toList();
         int playerScore = BlackjackHandEvaluator.calculateScore(playerCardList);
+
+        List<CardView> splitCardViews = splitCardList.stream()
+                .map(CardView::visible)
+                .toList();
+        int splitPlayerScore = splitCardList.isEmpty() ? 0 : BlackjackHandEvaluator.calculateScore(splitCardList);
 
         boolean completed = round.getState() == BlackjackState.COMPLETED;
         List<CardView> dealerCardViews;
@@ -75,7 +88,17 @@ public record BlackjackRoundView(
         boolean playerTurn = round.getState() == BlackjackState.PLAYER_TURN;
         boolean canHit = playerTurn;
         boolean canStand = playerTurn;
-        boolean canDoubleDown = playerTurn && playerCardList.size() == 2 && !round.isDoubled();
+        List<Card> activeHand = round.isSplit() && round.getActiveHandIndex() == 1
+                ? splitCardList
+                : playerCardList;
+        boolean activeDoubled = round.isSplit() && round.getActiveHandIndex() == 1
+                ? round.isSplitDoubled()
+                : round.isDoubled();
+        boolean canDoubleDown = playerTurn && activeHand.size() == 2 && !activeDoubled;
+        boolean canSplit = playerTurn && !round.isSplit() && actionList.isEmpty()
+                && BlackjackHandEvaluator.canSplit(playerCardList);
+        boolean canSurrender = playerTurn && !round.isSplit() && actionList.isEmpty()
+                && playerCardList.size() == 2;
 
         return new BlackjackRoundView(
                 round.getId(),
@@ -85,15 +108,22 @@ public record BlackjackRoundView(
                 round.getTotalBet(),
                 round.getPayout(),
                 round.isDoubled(),
+                round.isSplit(),
+                round.isSplitDoubled(),
+                round.getActiveHandIndex(),
                 newBalance,
                 playerCardViews,
                 playerScore,
+                splitCardViews,
+                splitPlayerScore,
                 dealerCardViews,
                 dealerScore,
                 actionList,
                 canHit,
                 canStand,
                 canDoubleDown,
+                canSplit,
+                canSurrender,
                 round.getServerSeedHash(),
                 round.getClientSeed(),
                 round.getNonce(),
