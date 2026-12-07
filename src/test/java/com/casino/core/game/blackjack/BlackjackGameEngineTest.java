@@ -1,6 +1,9 @@
 package com.casino.core.game.blackjack;
 
 import com.casino.core.domain.Account;
+import com.casino.core.event.DomainEventPublisher;
+import com.casino.core.event.GameResolvedPayload;
+import com.casino.core.event.OutboxEvent;
 import com.casino.core.exception.InsufficientFundsException;
 import com.casino.core.fairness.GameSeed;
 import com.casino.core.fairness.GameSeedRepository;
@@ -67,6 +70,7 @@ class BlackjackGameEngineTest {
     private RecordingSettlementService settlementService;
     private RecordingSeedService seedService;
     private StubDeckService deckService;
+    private RecordingDomainEventPublisher domainEventPublisher;
     private BlackjackGameEngine engine;
 
     @BeforeEach
@@ -89,6 +93,7 @@ class BlackjackGameEngineTest {
         settlementService = new RecordingSettlementService(executionOrder);
         seedService = new RecordingSeedService(executionOrder, seedId);
         deckService = new StubDeckService();
+        domainEventPublisher = new RecordingDomainEventPublisher();
 
         AccountRepository accountRepository = (AccountRepository) Proxy.newProxyInstance(
                 AccountRepository.class.getClassLoader(),
@@ -201,7 +206,8 @@ class BlackjackGameEngineTest {
                 roundRepository,
                 accountRepository,
                 gameSeedRepository,
-                walletTransactionRepository
+                walletTransactionRepository,
+                domainEventPublisher
         );
     }
 
@@ -631,6 +637,85 @@ class BlackjackGameEngineTest {
         assertEquals(1, settlementService.debitCalls);
     }
 
+    @Test
+    void emitsGameResolvedOnlyOnCompletedRoundsAndNotDuringPlayerTurn() {
+        // Player: TS + 9C = 19, Dealer: 9H + 7D = 16 -> draws 2C = 18 on STAND (PLAYER_WIN)
+        deckService.setTopCards("TS", "9H", "9C", "7D", "2C");
+
+        BlackjackRoundView started = engine.startRound(accountId, new StartBlackjackRequest(new BigDecimal("100.00")), "emit-start");
+        assertEquals(BlackjackState.PLAYER_TURN, started.state());
+        assertTrue(domainEventPublisher.recordedPayloads.isEmpty(), "PLAYER_TURN must not emit GameResolved");
+
+        BlackjackRoundView stood = engine.performAction(
+                accountId,
+                started.roundId(),
+                new BlackjackActionRequest(BlackjackAction.STAND),
+                "emit-stand"
+        );
+        assertEquals(BlackjackState.COMPLETED, stood.state());
+        assertEquals(BlackjackOutcome.PLAYER_WIN, stood.outcome());
+        assertEquals(1, domainEventPublisher.recordedPayloads.size());
+
+        GameResolvedPayload payload = domainEventPublisher.recordedPayloads.get(0);
+        assertEquals(started.roundId(), payload.roundId());
+        assertEquals(accountId, payload.accountId());
+        assertEquals(GameType.BLACKJACK, payload.gameType());
+        assertEquals(new BigDecimal("100.0000"), payload.betAmount());
+        assertEquals(new BigDecimal("200.0000"), payload.payout());
+        assertEquals(new BigDecimal("100.0000"), payload.netProfit());
+        assertTrue(payload.won());
+        assertEquals("PLAYER_WIN", payload.outcome());
+        assertNotNull(payload.settledAt());
+    }
+
+    @Test
+    void startRoundEmitsImmediatelyOnNaturalBlackjackAndPush() {
+        deckService.setTopCards("AS", "9H", "KD", "8C");
+        BlackjackRoundView bjView = engine.startRound(accountId, new StartBlackjackRequest(new BigDecimal("100.00")), "emit-bj");
+        assertEquals(BlackjackOutcome.PLAYER_BLACKJACK, bjView.outcome());
+        assertEquals(1, domainEventPublisher.recordedPayloads.size());
+        GameResolvedPayload bjPayload = domainEventPublisher.recordedPayloads.get(0);
+        assertTrue(bjPayload.won());
+        assertEquals(new BigDecimal("250.0000"), bjPayload.payout());
+        assertEquals(new BigDecimal("150.0000"), bjPayload.netProfit());
+        assertEquals("PLAYER_BLACKJACK", bjPayload.outcome());
+
+        deckService.setTopCards("AS", "AH", "KD", "QC");
+        BlackjackRoundView pushView = engine.startRound(accountId, new StartBlackjackRequest(new BigDecimal("100.00")), "emit-push");
+        assertEquals(BlackjackOutcome.PUSH, pushView.outcome());
+        assertEquals(2, domainEventPublisher.recordedPayloads.size());
+        GameResolvedPayload pushPayload = domainEventPublisher.recordedPayloads.get(1);
+        assertFalse(pushPayload.won());
+        assertEquals(new BigDecimal("100.0000"), pushPayload.payout());
+        assertEquals(new BigDecimal("0.0000"), pushPayload.netProfit());
+        assertEquals("PUSH", pushPayload.outcome());
+    }
+
+    @Test
+    void doubleDownEmitsWithDoubledTotalBetOnCompletion() {
+        // Player: 5S + 6C = 11, Dealer: 9H + 8D = 17, Double draws TD = 21 (PLAYER_WIN on 200 totalBet)
+        deckService.setTopCards("5S", "9H", "6C", "8D", "TD");
+        BlackjackRoundView started = engine.startRound(accountId, new StartBlackjackRequest(new BigDecimal("100.00")), "emit-dd-start");
+        assertTrue(domainEventPublisher.recordedPayloads.isEmpty());
+
+        BlackjackRoundView doubled = engine.performAction(
+                accountId,
+                started.roundId(),
+                new BlackjackActionRequest(BlackjackAction.DOUBLE_DOWN),
+                "emit-dd-action"
+        );
+        assertEquals(BlackjackState.COMPLETED, doubled.state());
+        assertEquals(BlackjackOutcome.PLAYER_WIN, doubled.outcome());
+        assertEquals(1, domainEventPublisher.recordedPayloads.size());
+
+        GameResolvedPayload payload = domainEventPublisher.recordedPayloads.get(0);
+        assertEquals(new BigDecimal("200.0000"), payload.betAmount());
+        assertEquals(new BigDecimal("400.0000"), payload.payout());
+        assertEquals(new BigDecimal("200.0000"), payload.netProfit());
+        assertTrue(payload.won());
+        assertEquals("PLAYER_WIN", payload.outcome());
+    }
+
     private static void setField(Object target, String fieldName, Object value) throws Exception {
         Field field = target.getClass().getDeclaredField(fieldName);
         field.setAccessible(true);
@@ -746,6 +831,20 @@ class BlackjackGameEngineTest {
                 }
             }
             return List.copyOf(deck);
+        }
+    }
+
+    private static class RecordingDomainEventPublisher extends DomainEventPublisher {
+        private final List<GameResolvedPayload> recordedPayloads = new ArrayList<>();
+
+        RecordingDomainEventPublisher() {
+            super(null, null, null);
+        }
+
+        @Override
+        public OutboxEvent recordGameResolved(GameResolvedPayload payload) {
+            recordedPayloads.add(payload);
+            return new OutboxEvent();
         }
     }
 }

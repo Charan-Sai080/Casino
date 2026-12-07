@@ -2,6 +2,11 @@ package com.casino.core.ws;
 
 import com.casino.core.domain.Account;
 import com.casino.core.domain.WalletTransaction;
+import com.casino.core.event.OutboxEventRepository;
+import com.casino.core.event.worker.AuditLogRepository;
+import com.casino.core.event.worker.DeadLetterEventRepository;
+import com.casino.core.event.worker.PlayerStatsRepository;
+import com.casino.core.event.worker.ProcessedEventRepository;
 import com.casino.core.fairness.GameSeed;
 import com.casino.core.fairness.GameSeedRepository;
 import com.casino.core.fairness.ProvablyFairService;
@@ -89,7 +94,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
                         "org.springframework.boot.autoconfigure.data.redis.RedisRepositoriesAutoConfiguration," +
                         "org.springframework.boot.autoconfigure.session.SessionAutoConfiguration," +
                         "org.springframework.boot.autoconfigure.amqp.RabbitAutoConfiguration",
-                "spring.cache.type=simple"
+                "spring.cache.type=simple",
+                "casino.events.outbox.scheduler-enabled=false"
         }
 )
 @Import(WebSocketStompIntegrationTest.InMemoryTestConfig.class)
@@ -403,6 +409,54 @@ class WebSocketStompIntegrationTest {
                         case "hashCode" -> System.identityHashCode(proxy);
                         case "equals" -> proxy == args[0];
                         case "toString" -> "StubDiceBetRepository";
+                        default -> null;
+                    }
+            );
+        }
+
+        @Bean
+        OutboxEventRepository outboxEventRepository() {
+            return (OutboxEventRepository) Proxy.newProxyInstance(
+                    OutboxEventRepository.class.getClassLoader(),
+                    new Class<?>[]{OutboxEventRepository.class},
+                    (proxy, method, args) -> switch (method.getName()) {
+                        case "hashCode" -> System.identityHashCode(proxy);
+                        case "equals" -> proxy == args[0];
+                        case "toString" -> "StubOutboxEventRepository";
+                        default -> null;
+                    }
+            );
+        }
+
+        @Bean
+        ProcessedEventRepository processedEventRepository() {
+            return stubRepo(ProcessedEventRepository.class);
+        }
+
+        @Bean
+        AuditLogRepository auditLogRepository() {
+            return stubRepo(AuditLogRepository.class);
+        }
+
+        @Bean
+        DeadLetterEventRepository deadLetterEventRepository() {
+            return stubRepo(DeadLetterEventRepository.class);
+        }
+
+        @Bean
+        PlayerStatsRepository playerStatsRepository() {
+            return stubRepo(PlayerStatsRepository.class);
+        }
+
+        @SuppressWarnings("unchecked")
+        private static <T> T stubRepo(Class<T> repoInterface) {
+            return (T) Proxy.newProxyInstance(
+                    repoInterface.getClassLoader(),
+                    new Class<?>[]{repoInterface},
+                    (proxy, method, args) -> switch (method.getName()) {
+                        case "hashCode" -> System.identityHashCode(proxy);
+                        case "equals" -> proxy == args[0];
+                        case "toString" -> repoInterface.getSimpleName() + "Stub";
                         default -> null;
                     }
             );

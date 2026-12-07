@@ -2,6 +2,22 @@ package com.casino.core;
 
 import com.casino.core.controller.SessionController;
 import com.casino.core.controller.WalletController;
+import com.casino.core.event.DomainEventPublisher;
+import com.casino.core.event.OutboxEventRepository;
+import com.casino.core.event.OutboxRelayService;
+import com.casino.core.event.worker.AuditController;
+import com.casino.core.event.worker.AuditLogRepository;
+import com.casino.core.event.worker.AuditWorkerService;
+import com.casino.core.event.worker.DeadLetterEventRepository;
+import com.casino.core.event.worker.DeadLetterService;
+import com.casino.core.event.worker.IdempotentEventExecutor;
+import com.casino.core.event.worker.LeaderboardController;
+import com.casino.core.event.worker.LeaderboardQueryService;
+import com.casino.core.event.worker.LeaderboardWorkerService;
+import com.casino.core.event.worker.PlayerStatsRepository;
+import com.casino.core.event.worker.ProcessedEventRepository;
+import com.casino.core.event.worker.StatsController;
+import com.casino.core.event.worker.StatsWorkerService;
 import com.casino.core.fairness.FairnessController;
 import com.casino.core.fairness.GameSeedRepository;
 import com.casino.core.fairness.SeedService;
@@ -33,6 +49,10 @@ import org.springframework.test.context.TestExecutionListeners;
 import org.springframework.test.context.support.DependencyInjectionTestExecutionListener;
 import org.springframework.test.context.support.DirtiesContextBeforeModesTestExecutionListener;
 import org.springframework.test.context.support.DirtiesContextTestExecutionListener;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.AbstractPlatformTransactionManager;
+import org.springframework.transaction.support.DefaultTransactionStatus;
 
 import java.lang.reflect.Proxy;
 
@@ -48,7 +68,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 				"org.springframework.boot.autoconfigure.data.redis.RedisRepositoriesAutoConfiguration," +
 				"org.springframework.boot.autoconfigure.session.SessionAutoConfiguration," +
 				"org.springframework.boot.autoconfigure.amqp.RabbitAutoConfiguration",
-		"spring.cache.type=simple"
+		"spring.cache.type=simple",
+		"casino.events.outbox.scheduler-enabled=false"
 })
 @Import(CasinoCoreApplicationTests.TestStubConfig.class)
 @TestExecutionListeners(
@@ -81,6 +102,17 @@ class CasinoCoreApplicationTests {
 		assertNotNull(applicationContext.getBean(WebSocketConfig.class));
 		assertNotNull(applicationContext.getBean(WebSocketPresenceService.class));
 		assertNotNull(applicationContext.getBean(GameEventPublisher.class));
+		assertNotNull(applicationContext.getBean(DomainEventPublisher.class));
+		assertNotNull(applicationContext.getBean(OutboxRelayService.class));
+		assertNotNull(applicationContext.getBean(IdempotentEventExecutor.class));
+		assertNotNull(applicationContext.getBean(AuditWorkerService.class));
+		assertNotNull(applicationContext.getBean(DeadLetterService.class));
+		assertNotNull(applicationContext.getBean(StatsWorkerService.class));
+		assertNotNull(applicationContext.getBean(LeaderboardWorkerService.class));
+		assertNotNull(applicationContext.getBean(LeaderboardQueryService.class));
+		assertNotNull(applicationContext.getBean(StatsController.class));
+		assertNotNull(applicationContext.getBean(LeaderboardController.class));
+		assertNotNull(applicationContext.getBean(AuditController.class));
 	}
 
 	@TestConfiguration
@@ -108,6 +140,53 @@ class CasinoCoreApplicationTests {
 		@Bean
 		BlackjackRoundRepository blackjackRoundRepository() {
 			return stubRepo(BlackjackRoundRepository.class);
+		}
+
+		@Bean
+		OutboxEventRepository outboxEventRepository() {
+			return stubRepo(OutboxEventRepository.class);
+		}
+
+		@Bean
+		ProcessedEventRepository processedEventRepository() {
+			return stubRepo(ProcessedEventRepository.class);
+		}
+
+		@Bean
+		AuditLogRepository auditLogRepository() {
+			return stubRepo(AuditLogRepository.class);
+		}
+
+		@Bean
+		DeadLetterEventRepository deadLetterEventRepository() {
+			return stubRepo(DeadLetterEventRepository.class);
+		}
+
+		@Bean
+		PlayerStatsRepository playerStatsRepository() {
+			return stubRepo(PlayerStatsRepository.class);
+		}
+
+		@Bean
+		PlatformTransactionManager transactionManager() {
+			return new AbstractPlatformTransactionManager() {
+				@Override
+				protected Object doGetTransaction() {
+					return new Object();
+				}
+
+				@Override
+				protected void doBegin(Object transaction, TransactionDefinition definition) {
+				}
+
+				@Override
+				protected void doCommit(DefaultTransactionStatus status) {
+				}
+
+				@Override
+				protected void doRollback(DefaultTransactionStatus status) {
+				}
+			};
 		}
 
 		@Bean

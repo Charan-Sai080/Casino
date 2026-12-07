@@ -364,7 +364,7 @@ class DiceControllerTest {
         private Pageable lastPageable;
 
         StubDiceGameEngine() {
-            super(null, null, null, null, null, null);
+            super(null, null, null, null, null, null, null);
         }
 
         @Override

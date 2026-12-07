@@ -1,5 +1,7 @@
 package com.casino.core.game.blackjack;
 
+import com.casino.core.event.DomainEventPublisher;
+import com.casino.core.event.GameResolvedPayload;
 import com.casino.core.fairness.GameSeedRepository;
 import com.casino.core.fairness.SeedConsumption;
 import com.casino.core.fairness.SeedService;
@@ -52,6 +54,7 @@ public class BlackjackGameEngine {
     private final AccountRepository accountRepository;
     private final GameSeedRepository gameSeedRepository;
     private final WalletTransactionRepository walletTransactionRepository;
+    private final DomainEventPublisher domainEventPublisher;
 
     public BlackjackGameEngine(GameSettlementService gameSettlementService,
                                SeedService seedService,
@@ -59,7 +62,8 @@ public class BlackjackGameEngine {
                                BlackjackRoundRepository blackjackRoundRepository,
                                AccountRepository accountRepository,
                                GameSeedRepository gameSeedRepository,
-                               WalletTransactionRepository walletTransactionRepository) {
+                               WalletTransactionRepository walletTransactionRepository,
+                               DomainEventPublisher domainEventPublisher) {
         this.gameSettlementService = gameSettlementService;
         this.seedService = seedService;
         this.provablyFairDeckService = provablyFairDeckService;
@@ -67,6 +71,7 @@ public class BlackjackGameEngine {
         this.accountRepository = accountRepository;
         this.gameSeedRepository = gameSeedRepository;
         this.walletTransactionRepository = walletTransactionRepository;
+        this.domainEventPublisher = domainEventPublisher;
     }
 
     @Transactional
@@ -182,6 +187,9 @@ public class BlackjackGameEngine {
         round.setCompletedAt(completedAt);
 
         BlackjackRound saved = blackjackRoundRepository.saveAndFlush(round);
+        if (saved.getState() == BlackjackState.COMPLETED) {
+            emitGameResolved(accountId, saved);
+        }
         return BlackjackRoundView.from(saved, finalBalance);
     }
 
@@ -315,6 +323,9 @@ public class BlackjackGameEngine {
         round.setLastActionIdempotencyKey(normalizedActionKey);
 
         BlackjackRound saved = blackjackRoundRepository.saveAndFlush(round);
+        if (saved.getState() == BlackjackState.COMPLETED) {
+            emitGameResolved(accountId, saved);
+        }
         return BlackjackRoundView.from(saved, finalBalance);
     }
 
@@ -419,6 +430,26 @@ public class BlackjackGameEngine {
         return fallbackBalance != null
                 ? fallbackBalance
                 : walletTransactionRepository.getBalanceForAccount(accountId);
+    }
+
+    private void emitGameResolved(UUID accountId, BlackjackRound savedRound) {
+        BlackjackOutcome outcome = savedRound.getOutcome();
+        boolean won = outcome == BlackjackOutcome.PLAYER_BLACKJACK
+                || outcome == BlackjackOutcome.PLAYER_WIN
+                || outcome == BlackjackOutcome.DEALER_BUST;
+        BigDecimal totalBet = savedRound.getTotalBet();
+        BigDecimal payout = savedRound.getPayout();
+        domainEventPublisher.recordGameResolved(new GameResolvedPayload(
+                savedRound.getId(),
+                accountId,
+                GameType.BLACKJACK,
+                totalBet,
+                payout,
+                payout.subtract(totalBet),
+                won,
+                outcome.name(),
+                savedRound.getCompletedAt()
+        ));
     }
 
     private static Card drawNextCard(List<Card> deck, int drawIndex) {

@@ -1,5 +1,7 @@
 package com.casino.core.game.dice;
 
+import com.casino.core.event.DomainEventPublisher;
+import com.casino.core.event.GameResolvedPayload;
 import com.casino.core.fairness.GameSeedRepository;
 import com.casino.core.fairness.ProvablyFairService;
 import com.casino.core.fairness.SeedConsumption;
@@ -44,19 +46,22 @@ public class DiceGameEngine implements GameEngine<DiceBetRequest, DiceBetRespons
     private final DiceBetRepository diceBetRepository;
     private final AccountRepository accountRepository;
     private final GameSeedRepository gameSeedRepository;
+    private final DomainEventPublisher domainEventPublisher;
 
     public DiceGameEngine(GameSettlementService gameSettlementService,
                           SeedService seedService,
                           ProvablyFairService provablyFairService,
                           DiceBetRepository diceBetRepository,
                           AccountRepository accountRepository,
-                          GameSeedRepository gameSeedRepository) {
+                          GameSeedRepository gameSeedRepository,
+                          DomainEventPublisher domainEventPublisher) {
         this.gameSettlementService = gameSettlementService;
         this.seedService = seedService;
         this.provablyFairService = provablyFairService;
         this.diceBetRepository = diceBetRepository;
         this.accountRepository = accountRepository;
         this.gameSeedRepository = gameSeedRepository;
+        this.domainEventPublisher = domainEventPublisher;
     }
 
     @Override
@@ -135,6 +140,17 @@ public class DiceGameEngine implements GameEngine<DiceBetRequest, DiceBetRespons
         bet.setIdempotencyKey(normalizedIdempotencyKey);
 
         DiceBet savedBet = diceBetRepository.saveAndFlush(bet);
+        domainEventPublisher.recordGameResolved(new GameResolvedPayload(
+                roundId,
+                accountId,
+                GameType.DICE,
+                normalizedBetAmount,
+                payout,
+                payout.subtract(normalizedBetAmount),
+                won,
+                won ? "WIN" : "LOSS",
+                savedBet.getCreatedAt()
+        ));
 
         return new DiceBetResponse(
                 savedBet.getId(),

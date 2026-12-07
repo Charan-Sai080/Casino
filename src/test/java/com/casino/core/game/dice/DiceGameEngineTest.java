@@ -1,6 +1,9 @@
 package com.casino.core.game.dice;
 
 import com.casino.core.domain.Account;
+import com.casino.core.event.DomainEventPublisher;
+import com.casino.core.event.GameResolvedPayload;
+import com.casino.core.event.OutboxEvent;
 import com.casino.core.exception.InsufficientFundsException;
 import com.casino.core.fairness.GameSeed;
 import com.casino.core.fairness.GameSeedRepository;
@@ -54,6 +57,7 @@ class DiceGameEngineTest {
     private RecordingSettlementService settlementService;
     private RecordingSeedService seedService;
     private StubProvablyFairService provablyFairService;
+    private RecordingDomainEventPublisher domainEventPublisher;
     private DiceGameEngine diceGameEngine;
 
     @BeforeEach
@@ -75,6 +79,7 @@ class DiceGameEngineTest {
         settlementService = new RecordingSettlementService(executionOrder);
         seedService = new RecordingSeedService(executionOrder, seedId);
         provablyFairService = new StubProvablyFairService();
+        domainEventPublisher = new RecordingDomainEventPublisher();
 
         AccountRepository accountRepository = (AccountRepository) Proxy.newProxyInstance(
                 AccountRepository.class.getClassLoader(),
@@ -132,7 +137,8 @@ class DiceGameEngineTest {
                 provablyFairService,
                 diceBetRepository,
                 accountRepository,
-                gameSeedRepository
+                gameSeedRepository,
+                domainEventPublisher
         );
     }
 
@@ -467,6 +473,62 @@ class DiceGameEngineTest {
         assertThrows(IllegalArgumentException.class, () -> diceGameEngine.getHistory(accountId, null));
     }
 
+    @Test
+    void playEmitsGameResolvedPayloadOnWinAndLoss() {
+        settlementService.balanceAfterDebit = new BigDecimal("900.0000");
+        settlementService.balanceAfterCredit = new BigDecimal("1098.0000");
+        provablyFairService.nextRoll = new BigDecimal("25.00");
+
+        DiceBetResponse winResponse = diceGameEngine.play(
+                accountId,
+                new DiceBetRequest(new BigDecimal("100.0000"), new BigDecimal("50.00"), DiceCondition.UNDER),
+                "dice-emit-win"
+        );
+
+        assertEquals(1, domainEventPublisher.recordedPayloads.size());
+        GameResolvedPayload winPayload = domainEventPublisher.recordedPayloads.get(0);
+        assertEquals(winResponse.betId(), winPayload.roundId());
+        assertEquals(accountId, winPayload.accountId());
+        assertEquals(GameType.DICE, winPayload.gameType());
+        assertEquals(new BigDecimal("100.0000"), winPayload.betAmount());
+        assertEquals(new BigDecimal("198.0000"), winPayload.payout());
+        assertEquals(new BigDecimal("98.0000"), winPayload.netProfit());
+        assertTrue(winPayload.won());
+        assertEquals("WIN", winPayload.outcome());
+        assertNotNull(winPayload.settledAt());
+
+        provablyFairService.nextRoll = new BigDecimal("75.00");
+        DiceBetResponse lossResponse = diceGameEngine.play(
+                accountId,
+                new DiceBetRequest(new BigDecimal("50.0000"), new BigDecimal("50.00"), DiceCondition.UNDER),
+                "dice-emit-loss"
+        );
+
+        assertEquals(2, domainEventPublisher.recordedPayloads.size());
+        GameResolvedPayload lossPayload = domainEventPublisher.recordedPayloads.get(1);
+        assertEquals(lossResponse.betId(), lossPayload.roundId());
+        assertEquals(new BigDecimal("50.0000"), lossPayload.betAmount());
+        assertEquals(new BigDecimal("0.0000"), lossPayload.payout());
+        assertEquals(new BigDecimal("-50.0000"), lossPayload.netProfit());
+        assertFalse(lossPayload.won());
+        assertEquals("LOSS", lossPayload.outcome());
+    }
+
+    @Test
+    void playDoesNotEmitGameResolvedPayloadOnInsufficientFunds() {
+        settlementService.throwInsufficientFundsOnDebit = true;
+
+        assertThrows(
+                InsufficientFundsException.class,
+                () -> diceGameEngine.play(
+                        accountId,
+                        new DiceBetRequest(new BigDecimal("100.0000"), new BigDecimal("50.00"), DiceCondition.UNDER),
+                        "dice-emit-fail"
+                )
+        );
+        assertTrue(domainEventPublisher.recordedPayloads.isEmpty());
+    }
+
     private static void setField(Object target, String fieldName, Object value) throws Exception {
         Field field = target.getClass().getDeclaredField(fieldName);
         field.setAccessible(true);
@@ -557,6 +619,20 @@ class DiceGameEngineTest {
         @Override
         public BigDecimal deriveDiceRoll(String serverSeed, String clientSeed, long nonce) {
             return nextRoll;
+        }
+    }
+
+    private static class RecordingDomainEventPublisher extends DomainEventPublisher {
+        private final List<GameResolvedPayload> recordedPayloads = new ArrayList<>();
+
+        RecordingDomainEventPublisher() {
+            super(null, null, null);
+        }
+
+        @Override
+        public OutboxEvent recordGameResolved(GameResolvedPayload payload) {
+            recordedPayloads.add(payload);
+            return new OutboxEvent();
         }
     }
 }

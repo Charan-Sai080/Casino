@@ -744,7 +744,7 @@ class BlackjackControllerTest {
         private Pageable lastPageable;
 
         StubBlackjackGameEngine() {
-            super(null, null, null, null, null, null, null);
+            super(null, null, null, null, null, null, null, null);
         }
 
         @Override
