@@ -4,6 +4,7 @@ import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { toast } from 'sonner';
+import { motion } from 'framer-motion';
 import {
   ChevronLeft,
   ChevronRight,
@@ -13,6 +14,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import Dice3D from '@/components/Dice3D';
+import ResultFeedback from '@/components/ResultFeedback';
 import { useCasinoStore } from '@/store/useCasinoStore';
 import { getDynamicBetStep } from '@/lib/utils';
 import {
@@ -88,13 +90,18 @@ export default function DicePage() {
   const [page, setPage] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [feedback, setFeedback] = useState({ status: null, key: 0 });
 
   const settleTimerRef = useRef(null);
+  const feedbackTimerRef = useRef(null);
 
   useEffect(() => {
     return () => {
       if (settleTimerRef.current) {
         clearTimeout(settleTimerRef.current);
+      }
+      if (feedbackTimerRef.current) {
+        clearTimeout(feedbackTimerRef.current);
       }
     };
   }, []);
@@ -228,6 +235,13 @@ export default function DicePage() {
         }
 
         const rollStr = Number(res.rollResult).toFixed(2);
+        const nextStatus = res.won ? 'win' : 'loss';
+        setFeedback((prev) => ({ status: nextStatus, key: prev.key + 1 }));
+        if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
+        feedbackTimerRef.current = setTimeout(() => {
+          setFeedback((prev) => ({ ...prev, status: null }));
+        }, 1700);
+
         if (res.won) {
           playSound('win');
           toast.success(
@@ -255,6 +269,7 @@ export default function DicePage() {
 
   return (
     <div className="space-y-6">
+      <ResultFeedback status={feedback.status} triggerKey={feedback.key} />
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Left/Top: Betting Panel */}
         <Card className="border-gold/30 bg-felt/85 text-white shadow-2xl backdrop-blur-sm lg:col-span-5">
@@ -500,7 +515,25 @@ export default function DicePage() {
         </Card>
 
         {/* Right/Bottom: Result Display */}
-        <Card className="border-gold/30 bg-felt/85 text-white shadow-2xl backdrop-blur-sm lg:col-span-7 flex flex-col justify-between">
+        <motion.div
+          key={`dice-card-${feedback.status === 'loss' ? feedback.key : 'idle'}`}
+          animate={
+            feedback.status === 'loss'
+              ? { x: [0, -10, 10, -8, 8, -4, 4, 0] }
+              : { x: 0 }
+          }
+          transition={{ duration: 0.45 }}
+          className="lg:col-span-7 flex"
+        >
+        <Card
+          className={`w-full border-gold/30 bg-felt/85 text-white shadow-2xl backdrop-blur-sm flex flex-col justify-between transition-shadow duration-300 ${
+            feedback.status === 'loss'
+              ? 'border-lose ring-2 ring-lose/60'
+              : feedback.status === 'win'
+                ? 'border-win ring-2 ring-win/60'
+                : ''
+          }`}
+        >
           <CardHeader>
             <div className="flex items-center justify-between gap-2">
               <div>
@@ -523,24 +556,45 @@ export default function DicePage() {
                     <Info className="h-4 w-4" />
                   </Button>
                 </DialogTrigger>
-                <DialogContent className="border-gold/30 bg-felt-dark text-white sm:max-w-lg">
+                <DialogContent className="border-gold/30 bg-felt-dark text-white sm:max-w-xl max-h-[85vh] overflow-y-auto">
                   <DialogHeader>
                     <DialogTitle className="font-heading text-xl text-gold">
-                      How to Play Dice
+                      How Provably Fair Dice Works (0.00 &ndash; 99.99)
                     </DialogTitle>
                     <DialogDescription className="text-white/70">
-                      Super simple rules — pick a number and guess higher or lower!
+                      This is 100-sided crypto percentile dice &mdash; not standard 1&ndash;6 craps.
                     </DialogDescription>
                   </DialogHeader>
-                  <div className="space-y-3 text-sm text-white/85">
-                    <ol className="list-decimal space-y-2 pl-5 text-white/80">
-                      <li><strong>Pick your coins:</strong> Choose how many whole coins to bet (make sure you have enough in your wallet!).</li>
-                      <li><strong>Slide the bar:</strong> Pick any target number between <span className="font-mono text-white">1</span> and <span className="font-mono text-white">98</span>.</li>
-                      <li><strong>Guess Under or Over:</strong> Decide if the magic dice (from <span className="font-mono text-white">0</span> to <span className="font-mono text-white">99.99</span>) will land <strong>below</strong> or <strong>above</strong> your number.</li>
-                      <li><strong>Roll &amp; Win:</strong> If your guess is right, you win more coins! Harder guesses pay bigger prizes.</li>
-                    </ol>
-                    <div className="rounded-lg border border-gold/25 bg-black/25 p-3 text-xs text-white/75">
-                      <strong>Watch out:</strong> If the dice lands <em>exactly</em> on your number, you lose that round. Every roll is 100% fair and cannot be cheated!
+                  <div className="space-y-4 text-sm text-white/85">
+                    <div>
+                      <h4 className="font-semibold text-gold-light">1. What Makes This Different From 6-Sided Casino Dice?</h4>
+                      <p className="mt-1 text-white/75">
+                        Instead of rolling two 1&ndash;6 cubes, the game picks a random decimal number from{' '}
+                        <span className="font-mono text-white">0.00</span> to <span className="font-mono text-white">99.99</span>{' '}
+                        (10,000 possible outcomes). The 3D cube visual simply maps that result to faces 1&ndash;6 for display.
+                      </p>
+                    </div>
+
+                    <div>
+                      <h4 className="font-semibold text-gold-light">2. You Control Your Own Odds</h4>
+                      <p className="mt-1 text-white/75">
+                        Slide the <strong>Target</strong> (<span className="font-mono text-white">1.00 &ndash; 98.00</span>) and pick{' '}
+                        <strong>Roll Under</strong> or <strong>Roll Over</strong>:
+                      </p>
+                      <ul className="mt-1.5 list-disc space-y-1 pl-5 text-white/75">
+                        <li><strong>Safe Bet:</strong> Target <span className="font-mono text-white">75.00</span> + <em>Roll Under</em> &rarr; wins on <span className="font-mono text-white">0.00 &ndash; 74.99</span> (75% chance, <span className="font-mono text-white">1.32x</span> payout).</li>
+                        <li><strong>50/50 Bet:</strong> Target <span className="font-mono text-white">50.00</span> + <em>Roll Under</em> &rarr; wins on <span className="font-mono text-white">0.00 &ndash; 49.99</span> (50% chance, <span className="font-mono text-white">1.98x</span> payout).</li>
+                        <li><strong>Jackpot Bet:</strong> Target <span className="font-mono text-white">90.00</span> + <em>Roll Over</em> &rarr; wins on <span className="font-mono text-white">90.01 &ndash; 99.99</span> (9.99% chance, <span className="font-mono text-white">9.91x</span> payout!).</li>
+                      </ul>
+                    </div>
+
+                    <div>
+                      <h4 className="font-semibold text-gold-light">3. Edge Cases &amp; Payout Math</h4>
+                      <ul className="mt-1 list-disc space-y-1 pl-5 text-white/75">
+                        <li><strong>Landing Exactly on Target = Loss:</strong> <em>Roll Under</em> requires strictly <span className="font-mono text-white">roll &lt; target</span>, and <em>Roll Over</em> requires strictly <span className="font-mono text-white">roll &gt; target</span>.</li>
+                        <li><strong>1% House Edge:</strong> Payout multiplier is <span className="font-mono text-white">99.00 / winChance</span> (that&rsquo;s why a 50% bet pays <span className="font-mono text-white">1.98x</span> instead of <span className="font-mono text-white">2.00x</span>).</li>
+                        <li><strong>Provably Fair:</strong> Every roll is computed from <span className="font-mono text-white">HMAC-SHA256(serverSeed, clientSeed:nonce)</span> and can be verified in the <em>Fairness</em> tab after rotating your seed.</li>
+                      </ul>
                     </div>
                   </div>
                 </DialogContent>
@@ -593,6 +647,7 @@ export default function DicePage() {
             )}
           </CardContent>
         </Card>
+        </motion.div>
       </div>
 
       {/* Dice History Table */}

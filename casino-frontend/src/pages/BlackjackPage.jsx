@@ -4,6 +4,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { toast } from 'sonner';
+import { motion } from 'framer-motion';
 import {
   ChevronLeft,
   ChevronRight,
@@ -18,6 +19,7 @@ import {
   Split,
 } from 'lucide-react';
 import CardComponent from '@/components/Card';
+import ResultFeedback from '@/components/ResultFeedback';
 import { useBlackjackSocket } from '@/hooks/useBlackjackSocket';
 import { useCasinoStore } from '@/store/useCasinoStore';
 import { getDynamicBetStep } from '@/lib/utils';
@@ -146,9 +148,17 @@ export default function BlackjackPage() {
   const [page, setPage] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [feedback, setFeedback] = useState({ status: null, key: 0 });
 
   const pageRef = useRef(0);
   const lastCompletedRoundIdRef = useRef(null);
+  const feedbackTimerRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     pageRef.current = page;
@@ -228,11 +238,17 @@ export default function BlackjackPage() {
 
         if (meta.tone === 'win') {
           playSound('win');
+          setFeedback((prev) => ({ status: 'win', key: prev.key + 1 }));
           toast.success(`${meta.label}! Payout: ${payoutFormatted} credits`);
         } else {
           playSound('lose');
+          setFeedback((prev) => ({ status: 'loss', key: prev.key + 1 }));
           toast.error(`${meta.label} — ${meta.detail}`);
         }
+        if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
+        feedbackTimerRef.current = setTimeout(() => {
+          setFeedback((prev) => ({ ...prev, status: null }));
+        }, 1700);
 
         fetchHistory(pageRef.current);
       }
@@ -354,8 +370,26 @@ export default function BlackjackPage() {
 
   return (
     <div className="space-y-6">
+      <ResultFeedback status={feedback.status} triggerKey={feedback.key} />
       {/* Main Blackjack Felt Table */}
-      <Card className="border-gold/30 bg-felt/85 text-white shadow-2xl backdrop-blur-sm">
+      <motion.div
+        key={`bj-table-${feedback.status === 'loss' ? feedback.key : 'idle'}`}
+        animate={
+          feedback.status === 'loss'
+            ? { x: [0, -10, 10, -8, 8, -4, 4, 0] }
+            : { x: 0 }
+        }
+        transition={{ duration: 0.45 }}
+      >
+      <Card
+        className={`border-gold/30 bg-felt/85 text-white shadow-2xl backdrop-blur-sm transition-shadow duration-300 ${
+          feedback.status === 'loss'
+            ? 'border-lose ring-2 ring-lose/60'
+            : feedback.status === 'win'
+              ? 'border-win ring-2 ring-win/60'
+              : ''
+        }`}
+      >
         <CardHeader className="border-b border-gold/20 pb-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -599,6 +633,7 @@ export default function BlackjackPage() {
 
           {/* Controls Area */}
           {isPlayerTurn ? (
+            <>
             <div className="flex flex-wrap items-center justify-center gap-3 rounded-xl border border-gold/25 bg-felt-dark/70 p-4">
               <Button
                 type="button"
@@ -636,6 +671,11 @@ export default function BlackjackPage() {
                 type="button"
                 size="lg"
                 variant="outline"
+                title={
+                  round?.canSplit
+                    ? 'Split pair into two hands'
+                    : 'Available only on your initial 2 cards when both have equal point value (e.g. 8-8, K-Q)'
+                }
                 disabled={!round?.canSplit || isActing}
                 onClick={() => handleAction('SPLIT')}
                 className="min-w-[120px] border-sky-400/50 bg-sky-500/15 text-sky-200 hover:bg-sky-500/25 hover:text-sky-100 disabled:opacity-45"
@@ -647,6 +687,11 @@ export default function BlackjackPage() {
                 type="button"
                 size="lg"
                 variant="outline"
+                title={
+                  round?.canSurrender
+                    ? 'Surrender initial hand for 50% refund'
+                    : 'Available only on your initial 2-card hand before hitting or splitting'
+                }
                 disabled={!round?.canSurrender || isActing}
                 onClick={() => handleAction('SURRENDER')}
                 className="min-w-[140px] border-red-400/50 bg-red-500/15 text-red-200 hover:bg-red-500/25 hover:text-red-100 disabled:opacity-45"
@@ -655,6 +700,14 @@ export default function BlackjackPage() {
                 SURRENDER
               </Button>
             </div>
+            {(!round?.canSplit || !round?.canSurrender) && (
+              <p className="mt-1 text-center text-xs text-white/55">
+                {!round?.canSurrender
+                  ? 'Surrender & Split are only available on your initial 2-card hand.'
+                  : 'Split unlocks when your initial 2 cards have equal point value (e.g. 8-8, K-Q).'}
+              </p>
+            )}
+            </>
           ) : (
             <form
               onSubmit={handleSubmit(onDeal)}
@@ -785,6 +838,7 @@ export default function BlackjackPage() {
           )}
         </CardContent>
       </Card>
+      </motion.div>
 
       {/* Paginated Blackjack History Table */}
       <Card className="border-gold/30 bg-felt/85 text-white shadow-2xl backdrop-blur-sm">
