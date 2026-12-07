@@ -76,7 +76,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 				"org.springframework.boot.autoconfigure.session.SessionAutoConfiguration," +
 				"org.springframework.boot.autoconfigure.amqp.RabbitAutoConfiguration",
 		"spring.cache.type=simple",
-		"casino.events.outbox.scheduler-enabled=false"
+		"casino.events.outbox.scheduler-enabled=false",
+		"casino.events.rabbitmq.enabled=false"
 })
 @Import(CasinoCoreApplicationTests.TestStubConfig.class)
 @TestExecutionListeners(
