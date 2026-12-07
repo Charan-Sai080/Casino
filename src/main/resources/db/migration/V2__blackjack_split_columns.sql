@@ -1,0 +1,7 @@
+-- Add split-hand columns for Blackjack SPLIT support
+
+ALTER TABLE blackjack_rounds
+    ADD COLUMN IF NOT EXISTS split BOOLEAN NOT NULL DEFAULT FALSE,
+    ADD COLUMN IF NOT EXISTS split_doubled BOOLEAN NOT NULL DEFAULT FALSE,
+    ADD COLUMN IF NOT EXISTS active_hand_index INTEGER NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS split_player_cards VARCHAR(256) NOT NULL DEFAULT '';
