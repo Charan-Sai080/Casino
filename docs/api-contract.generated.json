@@ -1,0 +1,911 @@
+{
+  "service" : "CasinoCore",
+  "httpEndpointCount" : 22,
+  "stompHandlerCount" : 2,
+  "filters" : [ {
+    "name" : "CorrelationIdFilter",
+    "order" : -2147483638
+  }, {
+    "name" : "MetricsFilter",
+    "order" : -2147483628
+  }, {
+    "name" : "RateLimitFilter",
+    "order" : -2147483618
+  } ],
+  "httpEndpoints" : [ {
+    "methods" : [ "GET" ],
+    "paths" : [ "/api/admin/dlq" ],
+    "handler" : "AdminDashboardController.getDlqEvents",
+    "parameters" : [ {
+      "kind" : "header",
+      "name" : "X-Admin-Key",
+      "required" : false,
+      "type" : "String"
+    }, {
+      "kind" : "query",
+      "name" : null,
+      "required" : true,
+      "defaultValue" : "0",
+      "type" : "int"
+    }, {
+      "kind" : "query",
+      "name" : null,
+      "required" : true,
+      "defaultValue" : "20",
+      "type" : "int"
+    } ],
+    "responseType" : "ResponseEntity<Page<DeadLetterEventDto>>"
+  }, {
+    "methods" : [ "POST" ],
+    "paths" : [ "/api/admin/outbox/retry-failed" ],
+    "handler" : "AdminDashboardController.retryFailedOutbox",
+    "parameters" : [ {
+      "kind" : "header",
+      "name" : "X-Admin-Key",
+      "required" : false,
+      "type" : "String"
+    } ],
+    "responseType" : "ResponseEntity<OutboxRetryResponse>"
+  }, {
+    "methods" : [ "GET" ],
+    "paths" : [ "/api/admin/overview" ],
+    "handler" : "AdminDashboardController.getOverview",
+    "parameters" : [ {
+      "kind" : "header",
+      "name" : "X-Admin-Key",
+      "required" : false,
+      "type" : "String"
+    } ],
+    "responseType" : "ResponseEntity<AdminOverviewResponse>"
+  }, {
+    "methods" : [ "GET" ],
+    "paths" : [ "/api/audit/dlq" ],
+    "handler" : "AuditController.getDeadLetterEvents",
+    "parameters" : [ {
+      "kind" : "session",
+      "name" : "account_id",
+      "required" : false,
+      "type" : "String"
+    }, {
+      "kind" : "query",
+      "name" : null,
+      "required" : true,
+      "defaultValue" : "0",
+      "type" : "int"
+    }, {
+      "kind" : "query",
+      "name" : null,
+      "required" : true,
+      "defaultValue" : "20",
+      "type" : "int"
+    } ],
+    "responseType" : "ResponseEntity<Page<DeadLetterEventDto>>"
+  }, {
+    "methods" : [ "GET" ],
+    "paths" : [ "/api/audit/events" ],
+    "handler" : "AuditController.getAuditEvents",
+    "parameters" : [ {
+      "kind" : "session",
+      "name" : "account_id",
+      "required" : false,
+      "type" : "String"
+    }, {
+      "kind" : "query",
+      "name" : null,
+      "required" : true,
+      "defaultValue" : "0",
+      "type" : "int"
+    }, {
+      "kind" : "query",
+      "name" : null,
+      "required" : true,
+      "defaultValue" : "20",
+      "type" : "int"
+    } ],
+    "responseType" : "ResponseEntity<Page<AuditLogDto>>"
+  }, {
+    "methods" : [ "GET" ],
+    "paths" : [ "/api/fairness/seeds/active" ],
+    "handler" : "FairnessController.getActiveSeed",
+    "parameters" : [ {
+      "kind" : "session",
+      "name" : "account_id",
+      "required" : false,
+      "type" : "String"
+    } ],
+    "responseType" : "ResponseEntity<SeedResponse>"
+  }, {
+    "methods" : [ "PUT" ],
+    "paths" : [ "/api/fairness/seeds/client" ],
+    "handler" : "FairnessController.updateClientSeed",
+    "parameters" : [ {
+      "kind" : "session",
+      "name" : "account_id",
+      "required" : false,
+      "type" : "String"
+    }, {
+      "kind" : "body",
+      "required" : true,
+      "type" : "ClientSeedUpdateRequest"
+    } ],
+    "responseType" : "ResponseEntity<SeedResponse>"
+  }, {
+    "methods" : [ "POST" ],
+    "paths" : [ "/api/fairness/seeds/rotate" ],
+    "handler" : "FairnessController.rotateSeed",
+    "parameters" : [ {
+      "kind" : "session",
+      "name" : "account_id",
+      "required" : false,
+      "type" : "String"
+    }, {
+      "kind" : "body",
+      "required" : false,
+      "type" : "SeedRotateRequest"
+    } ],
+    "responseType" : "ResponseEntity<SeedRotationResponse>"
+  }, {
+    "methods" : [ "GET" ],
+    "paths" : [ "/api/fairness/verify" ],
+    "handler" : "FairnessController.verify",
+    "parameters" : [ {
+      "kind" : "query",
+      "name" : null,
+      "required" : true,
+      "defaultValue" : "DICE",
+      "type" : "GameType"
+    }, {
+      "kind" : "query",
+      "name" : null,
+      "required" : true,
+      "type" : "String"
+    }, {
+      "kind" : "query",
+      "name" : null,
+      "required" : true,
+      "type" : "String"
+    }, {
+      "kind" : "query",
+      "name" : null,
+      "required" : true,
+      "type" : "long"
+    } ],
+    "responseType" : "ResponseEntity<VerificationResponse>"
+  }, {
+    "methods" : [ "GET" ],
+    "paths" : [ "/api/games/blackjack/history" ],
+    "handler" : "BlackjackController.getHistory",
+    "parameters" : [ {
+      "kind" : "session",
+      "name" : "account_id",
+      "required" : false,
+      "type" : "String"
+    }, {
+      "kind" : "query",
+      "name" : null,
+      "required" : true,
+      "defaultValue" : "0",
+      "type" : "int"
+    }, {
+      "kind" : "query",
+      "name" : null,
+      "required" : true,
+      "defaultValue" : "20",
+      "type" : "int"
+    } ],
+    "responseType" : "ResponseEntity<Page<BlackjackRoundView>>"
+  }, {
+    "methods" : [ "GET" ],
+    "paths" : [ "/api/games/blackjack/rounds/active" ],
+    "handler" : "BlackjackController.getActiveRound",
+    "parameters" : [ {
+      "kind" : "session",
+      "name" : "account_id",
+      "required" : false,
+      "type" : "String"
+    } ],
+    "responseType" : "ResponseEntity<BlackjackRoundView>"
+  }, {
+    "methods" : [ "POST" ],
+    "paths" : [ "/api/games/blackjack/rounds/{roundId}/actions" ],
+    "handler" : "BlackjackController.performAction",
+    "parameters" : [ {
+      "kind" : "path",
+      "name" : null,
+      "type" : "UUID"
+    }, {
+      "kind" : "body",
+      "required" : true,
+      "type" : "BlackjackActionRequest"
+    }, {
+      "kind" : "header",
+      "name" : "Idempotency-Key",
+      "required" : true,
+      "type" : "String"
+    }, {
+      "kind" : "session",
+      "name" : "account_id",
+      "required" : false,
+      "type" : "String"
+    } ],
+    "responseType" : "ResponseEntity<BlackjackRoundView>"
+  }, {
+    "methods" : [ "GET" ],
+    "paths" : [ "/api/games/blackjack/rounds/{roundId}" ],
+    "handler" : "BlackjackController.getRound",
+    "parameters" : [ {
+      "kind" : "path",
+      "name" : null,
+      "type" : "UUID"
+    }, {
+      "kind" : "session",
+      "name" : "account_id",
+      "required" : false,
+      "type" : "String"
+    } ],
+    "responseType" : "ResponseEntity<BlackjackRoundView>"
+  }, {
+    "methods" : [ "POST" ],
+    "paths" : [ "/api/games/blackjack/rounds" ],
+    "handler" : "BlackjackController.startRound",
+    "parameters" : [ {
+      "kind" : "body",
+      "required" : true,
+      "type" : "StartBlackjackRequest"
+    }, {
+      "kind" : "header",
+      "name" : "Idempotency-Key",
+      "required" : true,
+      "type" : "String"
+    }, {
+      "kind" : "session",
+      "name" : "account_id",
+      "required" : false,
+      "type" : "String"
+    } ],
+    "responseType" : "ResponseEntity<BlackjackRoundView>"
+  }, {
+    "methods" : [ "POST" ],
+    "paths" : [ "/api/games/dice/bet" ],
+    "handler" : "DiceController.playBet",
+    "parameters" : [ {
+      "kind" : "body",
+      "required" : true,
+      "type" : "DiceBetRequest"
+    }, {
+      "kind" : "header",
+      "name" : "Idempotency-Key",
+      "required" : true,
+      "type" : "String"
+    }, {
+      "kind" : "session",
+      "name" : "account_id",
+      "required" : false,
+      "type" : "String"
+    } ],
+    "responseType" : "ResponseEntity<DiceBetResponse>"
+  }, {
+    "methods" : [ "GET" ],
+    "paths" : [ "/api/games/dice/history" ],
+    "handler" : "DiceController.getHistory",
+    "parameters" : [ {
+      "kind" : "session",
+      "name" : "account_id",
+      "required" : false,
+      "type" : "String"
+    }, {
+      "kind" : "query",
+      "name" : null,
+      "required" : true,
+      "defaultValue" : "0",
+      "type" : "int"
+    }, {
+      "kind" : "query",
+      "name" : null,
+      "required" : true,
+      "defaultValue" : "20",
+      "type" : "int"
+    } ],
+    "responseType" : "ResponseEntity<Page<DiceBetHistoryItem>>"
+  }, {
+    "methods" : [ "GET" ],
+    "paths" : [ "/api/leaderboard" ],
+    "handler" : "LeaderboardController.getLeaderboard",
+    "parameters" : [ {
+      "kind" : "query",
+      "name" : null,
+      "required" : true,
+      "defaultValue" : "NET_PROFIT",
+      "type" : "LeaderboardMetric"
+    }, {
+      "kind" : "query",
+      "name" : null,
+      "required" : true,
+      "defaultValue" : "10",
+      "type" : "int"
+    } ],
+    "responseType" : "ResponseEntity<List<LeaderboardEntryDto>>"
+  }, {
+    "methods" : [ "GET" ],
+    "paths" : [ "/api/metrics/prometheus" ],
+    "handler" : "MetricsController.prometheus",
+    "parameters" : [ ],
+    "responseType" : "ResponseEntity<String>"
+  }, {
+    "methods" : [ "POST" ],
+    "paths" : [ "/api/sessions" ],
+    "handler" : "SessionController.createSession",
+    "parameters" : [ ],
+    "responseType" : "ResponseEntity<Map<String, String>>"
+  }, {
+    "methods" : [ "GET" ],
+    "paths" : [ "/api/stats/me" ],
+    "handler" : "StatsController.getMyStats",
+    "parameters" : [ {
+      "kind" : "session",
+      "name" : "account_id",
+      "required" : false,
+      "type" : "String"
+    } ],
+    "responseType" : "ResponseEntity<AccountStatsSummaryResponse>"
+  }, {
+    "methods" : [ "GET" ],
+    "paths" : [ "/api/wallet/balance" ],
+    "handler" : "WalletController.getBalance",
+    "parameters" : [ {
+      "kind" : "session",
+      "name" : "account_id",
+      "required" : false,
+      "type" : "String"
+    } ],
+    "responseType" : "ResponseEntity<BigDecimal>"
+  }, {
+    "methods" : [ "POST" ],
+    "paths" : [ "/api/wallet/transactions" ],
+    "handler" : "WalletController.processTransaction",
+    "parameters" : [ {
+      "kind" : "body",
+      "required" : true,
+      "type" : "TransactionRequest"
+    }, {
+      "kind" : "header",
+      "name" : "Idempotency-Key",
+      "required" : false,
+      "type" : "String"
+    }, {
+      "kind" : "session",
+      "name" : "account_id",
+      "required" : false,
+      "type" : "String"
+    } ],
+    "responseType" : "ResponseEntity<BigDecimal>"
+  } ],
+  "stompHandlers" : [ {
+    "destinations" : [ "/games/blackjack/action" ],
+    "handler" : "BlackjackController.handleStompAction",
+    "parameters" : [ {
+      "kind" : "stompPayload",
+      "required" : true,
+      "type" : "StompBlackjackActionMessage"
+    }, {
+      "kind" : "stompHeader",
+      "name" : "Idempotency-Key",
+      "required" : false,
+      "type" : "String"
+    } ]
+  }, {
+    "destinations" : [ "/games/blackjack/start" ],
+    "handler" : "BlackjackController.handleStompStart",
+    "parameters" : [ {
+      "kind" : "stompPayload",
+      "required" : true,
+      "type" : "StartBlackjackRequest"
+    }, {
+      "kind" : "stompHeader",
+      "name" : "Idempotency-Key",
+      "required" : false,
+      "type" : "String"
+    } ]
+  } ],
+  "schemas" : {
+    "AccountStatsSummaryResponse" : {
+      "kind" : "record",
+      "fields" : [ {
+        "name" : "accountId",
+        "type" : "UUID"
+      }, {
+        "name" : "totalBets",
+        "type" : "long"
+      }, {
+        "name" : "totalWins",
+        "type" : "long"
+      }, {
+        "name" : "totalWagered",
+        "type" : "BigDecimal"
+      }, {
+        "name" : "totalPayout",
+        "type" : "BigDecimal"
+      }, {
+        "name" : "netProfit",
+        "type" : "BigDecimal"
+      }, {
+        "name" : "biggestPayout",
+        "type" : "BigDecimal"
+      }, {
+        "name" : "byGame",
+        "type" : "List<PlayerStatsDto>"
+      } ]
+    },
+    "AdminOverviewResponse" : {
+      "kind" : "record",
+      "fields" : [ {
+        "name" : "dbUp",
+        "type" : "boolean"
+      }, {
+        "name" : "redisUp",
+        "type" : "boolean"
+      }, {
+        "name" : "onlineAccounts",
+        "type" : "int"
+      }, {
+        "name" : "activeWsConnections",
+        "type" : "int"
+      }, {
+        "name" : "outboxPending",
+        "type" : "long"
+      }, {
+        "name" : "outboxSent",
+        "type" : "long"
+      }, {
+        "name" : "outboxFailed",
+        "type" : "long"
+      }, {
+        "name" : "dlqCount",
+        "type" : "long"
+      }, {
+        "name" : "totalAccounts",
+        "type" : "long"
+      }, {
+        "name" : "totalHttpRequests",
+        "type" : "long"
+      }, {
+        "name" : "totalRateLimitRejections",
+        "type" : "long"
+      }, {
+        "name" : "timestamp",
+        "type" : "Instant"
+      } ]
+    },
+    "AuditLogDto" : {
+      "kind" : "record",
+      "fields" : [ {
+        "name" : "id",
+        "type" : "UUID"
+      }, {
+        "name" : "eventId",
+        "type" : "UUID"
+      }, {
+        "name" : "eventType",
+        "type" : "String"
+      }, {
+        "name" : "aggregateId",
+        "type" : "UUID"
+      }, {
+        "name" : "gameType",
+        "type" : "GameType"
+      }, {
+        "name" : "payloadJson",
+        "type" : "String"
+      }, {
+        "name" : "occurredAt",
+        "type" : "Instant"
+      }, {
+        "name" : "recordedAt",
+        "type" : "Instant"
+      } ]
+    },
+    "BlackjackAction" : {
+      "kind" : "enum",
+      "values" : [ "HIT", "STAND", "DOUBLE_DOWN" ]
+    },
+    "BlackjackActionRequest" : {
+      "kind" : "record",
+      "fields" : [ {
+        "name" : "action",
+        "type" : "BlackjackAction"
+      } ]
+    },
+    "BlackjackOutcome" : {
+      "kind" : "enum",
+      "values" : [ "PLAYER_BLACKJACK", "PLAYER_WIN", "DEALER_WIN", "PUSH", "PLAYER_BUST", "DEALER_BUST" ]
+    },
+    "BlackjackRoundView" : {
+      "kind" : "record",
+      "fields" : [ {
+        "name" : "roundId",
+        "type" : "UUID"
+      }, {
+        "name" : "state",
+        "type" : "BlackjackState"
+      }, {
+        "name" : "outcome",
+        "type" : "BlackjackOutcome"
+      }, {
+        "name" : "initialBet",
+        "type" : "BigDecimal"
+      }, {
+        "name" : "totalBet",
+        "type" : "BigDecimal"
+      }, {
+        "name" : "payout",
+        "type" : "BigDecimal"
+      }, {
+        "name" : "doubled",
+        "type" : "boolean"
+      }, {
+        "name" : "newBalance",
+        "type" : "BigDecimal"
+      }, {
+        "name" : "playerCards",
+        "type" : "List<CardView>"
+      }, {
+        "name" : "playerScore",
+        "type" : "int"
+      }, {
+        "name" : "dealerCards",
+        "type" : "List<CardView>"
+      }, {
+        "name" : "dealerScore",
+        "type" : "int"
+      }, {
+        "name" : "actions",
+        "type" : "List<BlackjackAction>"
+      }, {
+        "name" : "canHit",
+        "type" : "boolean"
+      }, {
+        "name" : "canStand",
+        "type" : "boolean"
+      }, {
+        "name" : "canDoubleDown",
+        "type" : "boolean"
+      }, {
+        "name" : "serverSeedHash",
+        "type" : "String"
+      }, {
+        "name" : "clientSeed",
+        "type" : "String"
+      }, {
+        "name" : "nonce",
+        "type" : "long"
+      }, {
+        "name" : "createdAt",
+        "type" : "Instant"
+      }, {
+        "name" : "completedAt",
+        "type" : "Instant"
+      } ]
+    },
+    "BlackjackState" : {
+      "kind" : "enum",
+      "values" : [ "CREATED", "BETTING", "DEALING", "PLAYER_TURN", "DEALER_TURN", "RESOLVING", "COMPLETED" ]
+    },
+    "CardView" : {
+      "kind" : "record",
+      "fields" : [ {
+        "name" : "code",
+        "type" : "String"
+      }, {
+        "name" : "rank",
+        "type" : "Rank"
+      }, {
+        "name" : "suit",
+        "type" : "Suit"
+      }, {
+        "name" : "hidden",
+        "type" : "boolean"
+      } ]
+    },
+    "ClientSeedUpdateRequest" : {
+      "kind" : "record",
+      "fields" : [ {
+        "name" : "clientSeed",
+        "type" : "String"
+      } ]
+    },
+    "DeadLetterEventDto" : {
+      "kind" : "record",
+      "fields" : [ {
+        "name" : "id",
+        "type" : "UUID"
+      }, {
+        "name" : "originalQueue",
+        "type" : "String"
+      }, {
+        "name" : "routingKey",
+        "type" : "String"
+      }, {
+        "name" : "payload",
+        "type" : "String"
+      }, {
+        "name" : "errorMessage",
+        "type" : "String"
+      }, {
+        "name" : "receivedAt",
+        "type" : "Instant"
+      } ]
+    },
+    "DiceBetHistoryItem" : {
+      "kind" : "record",
+      "fields" : [ {
+        "name" : "betId",
+        "type" : "UUID"
+      }, {
+        "name" : "betAmount",
+        "type" : "BigDecimal"
+      }, {
+        "name" : "target",
+        "type" : "BigDecimal"
+      }, {
+        "name" : "condition",
+        "type" : "DiceCondition"
+      }, {
+        "name" : "winChance",
+        "type" : "BigDecimal"
+      }, {
+        "name" : "multiplier",
+        "type" : "BigDecimal"
+      }, {
+        "name" : "rollResult",
+        "type" : "BigDecimal"
+      }, {
+        "name" : "won",
+        "type" : "boolean"
+      }, {
+        "name" : "payout",
+        "type" : "BigDecimal"
+      }, {
+        "name" : "serverSeedHash",
+        "type" : "String"
+      }, {
+        "name" : "clientSeed",
+        "type" : "String"
+      }, {
+        "name" : "nonce",
+        "type" : "long"
+      }, {
+        "name" : "createdAt",
+        "type" : "Instant"
+      } ]
+    },
+    "DiceBetRequest" : {
+      "kind" : "record",
+      "fields" : [ {
+        "name" : "betAmount",
+        "type" : "BigDecimal"
+      }, {
+        "name" : "target",
+        "type" : "BigDecimal"
+      }, {
+        "name" : "condition",
+        "type" : "DiceCondition"
+      } ]
+    },
+    "DiceBetResponse" : {
+      "kind" : "record",
+      "fields" : [ {
+        "name" : "betId",
+        "type" : "UUID"
+      }, {
+        "name" : "betAmount",
+        "type" : "BigDecimal"
+      }, {
+        "name" : "target",
+        "type" : "BigDecimal"
+      }, {
+        "name" : "condition",
+        "type" : "DiceCondition"
+      }, {
+        "name" : "winChance",
+        "type" : "BigDecimal"
+      }, {
+        "name" : "multiplier",
+        "type" : "BigDecimal"
+      }, {
+        "name" : "rollResult",
+        "type" : "BigDecimal"
+      }, {
+        "name" : "won",
+        "type" : "boolean"
+      }, {
+        "name" : "payout",
+        "type" : "BigDecimal"
+      }, {
+        "name" : "newBalance",
+        "type" : "BigDecimal"
+      }, {
+        "name" : "serverSeedHash",
+        "type" : "String"
+      }, {
+        "name" : "clientSeed",
+        "type" : "String"
+      }, {
+        "name" : "nonce",
+        "type" : "long"
+      }, {
+        "name" : "createdAt",
+        "type" : "Instant"
+      } ]
+    },
+    "DiceCondition" : {
+      "kind" : "enum",
+      "values" : [ "UNDER", "OVER" ]
+    },
+    "GameType" : {
+      "kind" : "enum",
+      "values" : [ "DICE", "BLACKJACK", "ROULETTE", "BACCARAT" ]
+    },
+    "LeaderboardEntryDto" : {
+      "kind" : "record",
+      "fields" : [ {
+        "name" : "rank",
+        "type" : "int"
+      }, {
+        "name" : "accountId",
+        "type" : "UUID"
+      }, {
+        "name" : "score",
+        "type" : "BigDecimal"
+      } ]
+    },
+    "LeaderboardMetric" : {
+      "kind" : "enum",
+      "values" : [ "NET_PROFIT", "WAGERED" ]
+    },
+    "OutboxRetryResponse" : {
+      "kind" : "record",
+      "fields" : [ {
+        "name" : "requeued",
+        "type" : "int"
+      }, {
+        "name" : "relayed",
+        "type" : "int"
+      } ]
+    },
+    "PlayerStatsDto" : {
+      "kind" : "record",
+      "fields" : [ {
+        "name" : "gameType",
+        "type" : "GameType"
+      }, {
+        "name" : "totalBets",
+        "type" : "long"
+      }, {
+        "name" : "totalWins",
+        "type" : "long"
+      }, {
+        "name" : "totalWagered",
+        "type" : "BigDecimal"
+      }, {
+        "name" : "totalPayout",
+        "type" : "BigDecimal"
+      }, {
+        "name" : "netProfit",
+        "type" : "BigDecimal"
+      }, {
+        "name" : "biggestPayout",
+        "type" : "BigDecimal"
+      }, {
+        "name" : "lastPlayedAt",
+        "type" : "Instant"
+      } ]
+    },
+    "Rank" : {
+      "kind" : "enum",
+      "values" : [ "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN", "EIGHT", "NINE", "TEN", "JACK", "QUEEN", "KING", "ACE" ]
+    },
+    "SeedResponse" : {
+      "kind" : "record",
+      "fields" : [ {
+        "name" : "seedId",
+        "type" : "UUID"
+      }, {
+        "name" : "serverSeed",
+        "type" : "String"
+      }, {
+        "name" : "serverSeedHash",
+        "type" : "String"
+      }, {
+        "name" : "clientSeed",
+        "type" : "String"
+      }, {
+        "name" : "nonce",
+        "type" : "long"
+      }, {
+        "name" : "status",
+        "type" : "SeedStatus"
+      }, {
+        "name" : "createdAt",
+        "type" : "Instant"
+      }, {
+        "name" : "revealedAt",
+        "type" : "Instant"
+      } ]
+    },
+    "SeedRotateRequest" : {
+      "kind" : "record",
+      "fields" : [ {
+        "name" : "nextClientSeed",
+        "type" : "String"
+      } ]
+    },
+    "SeedRotationResponse" : {
+      "kind" : "record",
+      "fields" : [ {
+        "name" : "revealedSeed",
+        "type" : "SeedResponse"
+      }, {
+        "name" : "activeSeed",
+        "type" : "SeedResponse"
+      } ]
+    },
+    "SeedStatus" : {
+      "kind" : "enum",
+      "values" : [ "ACTIVE", "REVEALED" ]
+    },
+    "StartBlackjackRequest" : {
+      "kind" : "record",
+      "fields" : [ {
+        "name" : "betAmount",
+        "type" : "BigDecimal"
+      } ]
+    },
+    "StompBlackjackActionMessage" : {
+      "kind" : "record",
+      "fields" : [ {
+        "name" : "roundId",
+        "type" : "UUID"
+      }, {
+        "name" : "action",
+        "type" : "BlackjackAction"
+      } ]
+    },
+    "Suit" : {
+      "kind" : "enum",
+      "values" : [ "CLUBS", "DIAMONDS", "HEARTS", "SPADES" ]
+    },
+    "TransactionRequest" : {
+      "kind" : "class",
+      "fields" : [ {
+        "name" : "amount",
+        "type" : "BigDecimal",
+        "constraints" : [ "@NotNull", "@Positive" ]
+      }, {
+        "name" : "type",
+        "type" : "String"
+      }, {
+        "name" : "idempotencyKey",
+        "type" : "String"
+      } ]
+    },
+    "VerificationResponse" : {
+      "kind" : "record",
+      "fields" : [ {
+        "name" : "gameType",
+        "type" : "GameType"
+      }, {
+        "name" : "serverSeedHash",
+        "type" : "String"
+      }, {
+        "name" : "hmacHex",
+        "type" : "String"
+      }, {
+        "name" : "rollResult",
+        "type" : "BigDecimal"
+      }, {
+        "name" : "deck",
+        "type" : "List<String>"
+      } ]
+    }
+  }
+}
