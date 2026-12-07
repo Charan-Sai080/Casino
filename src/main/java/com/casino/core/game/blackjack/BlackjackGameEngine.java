@@ -131,14 +131,8 @@ public class BlackjackGameEngine {
         if (playerNatural && dealerNatural) {
             state = BlackjackState.COMPLETED;
             outcome = BlackjackOutcome.PUSH;
-            payout = normalizedBet;
-            finalBalance = gameSettlementService.refundPush(
-                    accountId,
-                    payout,
-                    GameType.BLACKJACK,
-                    roundId,
-                    normalizedKey
-            );
+            payout = ZERO_PAYOUT;
+            finalBalance = balanceAfterBet;
             completedAt = Instant.now();
         } else if (playerNatural) {
             state = BlackjackState.COMPLETED;
@@ -417,16 +411,11 @@ public class BlackjackGameEngine {
         }
 
         if (playerScore == dealerScore) {
-            BigDecimal payout = round.getTotalBet().setScale(AMOUNT_SCALE, RoundingMode.HALF_EVEN);
             round.setOutcome(BlackjackOutcome.PUSH);
-            round.setPayout(payout);
-            return gameSettlementService.refundPush(
-                    accountId,
-                    payout,
-                    GameType.BLACKJACK,
-                    round.getId(),
-                    settlementBaseKey
-            );
+            round.setPayout(ZERO_PAYOUT);
+            return fallbackBalance != null
+                    ? fallbackBalance
+                    : walletTransactionRepository.getBalanceForAccount(accountId);
         }
 
         round.setOutcome(BlackjackOutcome.DEALER_WIN);

@@ -8,6 +8,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Dices,
+  Info,
   RefreshCw,
   ShieldCheck,
 } from 'lucide-react';
@@ -28,6 +29,14 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Slider } from '@/components/ui/slider';
 import { Badge } from '@/components/ui/badge';
@@ -145,9 +154,20 @@ export default function DicePage() {
   }, [fetchHistory, page]);
 
   const applyBetAmount = (nextVal) => {
+    const prev = Number(watchedBet) || 0;
     const clamped = Math.max(0.0001, Math.round(nextVal * 10000) / 10000);
     setValue('betAmount', clamped, { shouldValidate: true });
-    playSound('chip-put');
+    if (clamped !== prev) {
+      playSound(clamped > prev ? 'bet-up' : 'bet-down');
+    }
+  };
+
+  const handleStep = (delta) => {
+    const current = Number(watchedBet) || 0;
+    const next = Math.max(50, current + delta);
+    const maxAllowed =
+      balance !== null && balance !== undefined ? Number(balance) : next;
+    applyBetAmount(delta > 0 && maxAllowed > 0 ? Math.min(next, maxAllowed) : next);
   };
 
   const handleHalf = () => {
@@ -208,10 +228,12 @@ export default function DicePage() {
 
         const rollStr = Number(res.rollResult).toFixed(2);
         if (res.won) {
+          playSound('win');
           toast.success(
             `You won ${Number(res.payout).toFixed(4)} credits! Rolled ${rollStr}.`
           );
         } else {
+          playSound('lose');
           toast.error(`Rolled ${rollStr}. Better luck next roll!`);
         }
 
@@ -259,16 +281,36 @@ export default function DicePage() {
                   </span>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1.5">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={isBusy}
+                    onClick={() => handleStep(-50)}
+                    className="border-gold/30 bg-felt-dark/80 px-2 font-mono text-white hover:bg-gold/20 hover:text-gold-light"
+                  >
+                    -50
+                  </Button>
                   <Input
                     id="betAmount"
                     type="number"
-                    step="0.0001"
+                    step="50"
                     min="0.0001"
                     disabled={isBusy}
                     className="border-gold/30 bg-felt-dark/90 font-mono text-white placeholder:text-white/40 focus-visible:border-gold"
                     {...register('betAmount')}
                   />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={isBusy}
+                    onClick={() => handleStep(50)}
+                    className="border-gold/30 bg-felt-dark/80 px-2 font-mono text-white hover:bg-gold/20 hover:text-gold-light"
+                  >
+                    +50
+                  </Button>
                   <Button
                     type="button"
                     variant="outline"
@@ -459,7 +501,7 @@ export default function DicePage() {
         {/* Right/Bottom: Result Display */}
         <Card className="border-gold/30 bg-felt/85 text-white shadow-2xl backdrop-blur-sm lg:col-span-7 flex flex-col justify-between">
           <CardHeader>
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <div>
                 <CardTitle className="font-heading text-2xl text-gold">
                   Table Roll
@@ -468,6 +510,48 @@ export default function DicePage() {
                   1% house edge &bull; HMAC-SHA256 provably fair outcome
                 </CardDescription>
               </div>
+              <Dialog>
+                <DialogTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    aria-label="Dice rules and edge cases"
+                    className="h-8 w-8 shrink-0 rounded-full border-gold/35 bg-felt-dark/80 text-gold-light hover:bg-gold/20 hover:text-gold"
+                  >
+                    <Info className="h-4 w-4" />
+                  </Button>
+                </DialogTrigger>
+                <DialogContent className="border-gold/30 bg-felt-dark text-white sm:max-w-lg">
+                  <DialogHeader>
+                    <DialogTitle className="font-heading text-xl text-gold">
+                      Dice Rules &amp; Edge Cases
+                    </DialogTitle>
+                    <DialogDescription className="text-white/70">
+                      How payouts, boundaries, and fairness work in Provably Fair Dice.
+                    </DialogDescription>
+                  </DialogHeader>
+                  <div className="space-y-3 text-sm text-white/85">
+                    <div>
+                      <h4 className="font-semibold text-gold-light">Core Rules</h4>
+                      <ul className="mt-1 list-disc space-y-1 pl-5 text-white/75">
+                        <li>Outcomes range uniformly from <span className="font-mono text-white">0.00</span> to <span className="font-mono text-white">99.99</span>.</li>
+                        <li>Target must be between <span className="font-mono text-white">1.00</span> and <span className="font-mono text-white">98.00</span> (max 2 decimals).</li>
+                        <li>Multiplier uses a <span className="font-mono text-white">1%</span> house edge: <span className="font-mono text-white">99.00 / winChance</span>.</li>
+                      </ul>
+                    </div>
+                    <div>
+                      <h4 className="font-semibold text-gold-light">Edge Cases &amp; Scenarios</h4>
+                      <ul className="mt-1 list-disc space-y-1 pl-5 text-white/75">
+                        <li><strong>Exact Target Match:</strong> Both <em>Roll Under</em> (<span className="font-mono text-white">roll &lt; target</span>) and <em>Roll Over</em> (<span className="font-mono text-white">roll &gt; target</span>) are strict. Landing exactly on your target is a <strong>loss</strong>.</li>
+                        <li><strong>Over Boundary:</strong> Since the max roll is <span className="font-mono text-white">99.99</span>, <em>Roll Over</em> win chance is <span className="font-mono text-white">99.99 - target</span>.</li>
+                        <li><strong>Insufficient Funds / Precision:</strong> Bets &gt; balance or with &gt; 4 decimal places are rejected without changing your balance.</li>
+                        <li><strong>Retries &amp; Fairness:</strong> Every bet uses an <span className="font-mono text-white">Idempotency-Key</span> to prevent double-charging, and every roll can be verified in <em>Fairness</em> once the seed is rotated.</li>
+                      </ul>
+                    </div>
+                  </div>
+                </DialogContent>
+              </Dialog>
               {lastRoll && !isBusy && (
                 <Link
                   to={`/fairness?type=DICE&serverSeedHash=${encodeURIComponent(lastRoll.serverSeedHash || '')}&clientSeed=${encodeURIComponent(lastRoll.clientSeed || '')}&nonce=${lastRoll.nonce ?? 0}`}

@@ -258,21 +258,20 @@ class BlackjackGameEngineTest {
     }
 
     @Test
-    void startRoundMutualNaturalBlackjackRefundsPush() {
+    void startRoundMutualNaturalBlackjackLosesBetOnPush() {
         deckService.setTopCards("AS", "AD", "KC", "TH");
 
         BlackjackRoundView view = engine.startRound(accountId, new StartBlackjackRequest(new BigDecimal("50")), "idem-mutual-bj");
 
         assertEquals(BlackjackState.COMPLETED, view.state());
         assertEquals(BlackjackOutcome.PUSH, view.outcome());
-        assertEquals(new BigDecimal("50.0000"), view.payout());
-        assertEquals(new BigDecimal("1000.0000"), view.newBalance());
+        assertEquals(new BigDecimal("0.0000"), view.payout());
+        assertEquals(new BigDecimal("950.0000"), view.newBalance());
         assertEquals(21, view.playerScore());
         assertEquals(21, view.dealerScore());
         assertFalse(view.dealerCards().get(1).hidden());
-        assertEquals(List.of("DEBIT_BET", "CHECK_ACTIVE_ROUND", "CONSUME_NONCE", "REFUND_PUSH", "SAVE_AND_FLUSH_ROUND"), executionOrder);
-        assertEquals(1, settlementService.refundCalls);
-        assertEquals("idem-mutual-bj", settlementService.lastRefundIdempotencyKey);
+        assertEquals(List.of("DEBIT_BET", "CHECK_ACTIVE_ROUND", "CONSUME_NONCE", "SAVE_AND_FLUSH_ROUND"), executionOrder);
+        assertEquals(0, settlementService.refundCalls);
     }
 
     @Test
@@ -424,12 +423,12 @@ class BlackjackGameEngineTest {
         assertEquals(BlackjackOutcome.DEALER_WIN, dWinResult.outcome());
         assertEquals(new BigDecimal("0.0000"), dWinResult.payout());
 
-        // 3. Push: Player 18 vs Dealer 18
+        // 3. Push: Player 18 vs Dealer 18 -> Push loses bet
         deckService.setTopCards("TS", "TC", "8D", "8H");
         BlackjackRoundView pushRound = engine.startRound(accountId, new StartBlackjackRequest(new BigDecimal("100.00")), "idem-push");
         BlackjackRoundView pushResult = engine.performAction(accountId, pushRound.roundId(), new BlackjackActionRequest(BlackjackAction.STAND), "act-push");
         assertEquals(BlackjackOutcome.PUSH, pushResult.outcome());
-        assertEquals(new BigDecimal("100.0000"), pushResult.payout());
+        assertEquals(new BigDecimal("0.0000"), pushResult.payout());
     }
 
     @Test
@@ -493,7 +492,7 @@ class BlackjackGameEngineTest {
         assertEquals(new BigDecimal("800.0000"), busted.newBalance());
         assertEquals(List.of("LOCK_ACCOUNT", "LOCK_ROUND", "DEBIT_BET", "SAVE_AND_FLUSH_ROUND"), executionOrder);
 
-        // 2. DOUBLE_DOWN push: Player 5S + 4D = 9, draws 8C -> 17 vs Dealer 9C + 8H = 17 -> PUSH
+        // 2. DOUBLE_DOWN push: Player 5S + 4D = 9, draws 8C -> 17 vs Dealer 9C + 8H = 17 -> PUSH (bet lost)
         deckService.setTopCards("5S", "9C", "4D", "8H", "8C");
         BlackjackRoundView pushRound = engine.startRound(accountId, new StartBlackjackRequest(new BigDecimal("100.00")), "idem-dd-push");
         int refundsBefore = settlementService.refundCalls;
@@ -508,10 +507,9 @@ class BlackjackGameEngineTest {
         assertEquals(BlackjackOutcome.PUSH, pushed.outcome());
         assertTrue(pushed.doubled());
         assertEquals(new BigDecimal("200.0000"), pushed.totalBet());
-        assertEquals(new BigDecimal("200.0000"), pushed.payout());
-        assertEquals(new BigDecimal("800.0000"), pushed.newBalance());
-        assertEquals(refundsBefore + 1, settlementService.refundCalls);
-        assertEquals("act-dd-push", settlementService.lastRefundIdempotencyKey);
+        assertEquals(new BigDecimal("0.0000"), pushed.payout());
+        assertEquals(new BigDecimal("600.0000"), pushed.newBalance());
+        assertEquals(refundsBefore, settlementService.refundCalls);
 
         // 3. DOUBLE_DOWN insufficient funds leaves round unchanged in PLAYER_TURN
         deckService.setTopCards("5S", "9C", "6D", "8H", "TC");
@@ -707,8 +705,8 @@ class BlackjackGameEngineTest {
         assertEquals(2, domainEventPublisher.recordedPayloads.size());
         GameResolvedPayload pushPayload = domainEventPublisher.recordedPayloads.get(1);
         assertFalse(pushPayload.won());
-        assertEquals(new BigDecimal("100.0000"), pushPayload.payout());
-        assertEquals(new BigDecimal("0.0000"), pushPayload.netProfit());
+        assertEquals(new BigDecimal("0.0000"), pushPayload.payout());
+        assertEquals(new BigDecimal("-100.0000"), pushPayload.netProfit());
         assertEquals("PUSH", pushPayload.outcome());
     }
 

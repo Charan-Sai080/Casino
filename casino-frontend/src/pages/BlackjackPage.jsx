@@ -9,6 +9,7 @@ import {
   ChevronRight,
   Coins,
   Hand,
+  Info,
   Plus,
   RefreshCw,
   ShieldCheck,
@@ -34,6 +35,14 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -93,10 +102,10 @@ function getOutcomeMeta(outcome) {
     case 'PUSH':
       return {
         label: 'PUSH',
-        detail: 'Tie — Bet Returned',
-        badgeClass: 'border-amber-400/50 bg-amber-500/20 text-amber-200',
-        bannerClass: 'border-amber-400/50 bg-amber-500/20 text-amber-100',
-        tone: 'push',
+        detail: 'Tie — House Wins (Bet Lost)',
+        badgeClass: 'border-lose/50 bg-lose/20 text-lose',
+        bannerClass: 'border-lose/50 bg-lose/20 text-red-200',
+        tone: 'loss',
       };
     case 'PLAYER_BUST':
       return {
@@ -212,10 +221,10 @@ export default function BlackjackPage() {
         const payoutFormatted = Number(roundView.payout ?? 0).toFixed(4);
 
         if (meta.tone === 'win') {
+          playSound('win');
           toast.success(`${meta.label}! Payout: ${payoutFormatted} credits`);
-        } else if (meta.tone === 'push') {
-          toast.info(`PUSH — Bet returned (${payoutFormatted} credits)`);
         } else {
+          playSound('lose');
           toast.error(`${meta.label} — ${meta.detail}`);
         }
 
@@ -242,9 +251,20 @@ export default function BlackjackPage() {
     roundStatus === 'PLAYER_TURN' || roundStatus === 'IN_PROGRESS';
 
   const applyBetAmount = (nextVal) => {
+    const prev = Number(watchedBet) || 0;
     const clamped = Math.max(0.0001, Math.round(nextVal * 10000) / 10000);
     setValue('betAmount', clamped, { shouldValidate: true });
-    playSound('chip-put');
+    if (clamped !== prev) {
+      playSound(clamped > prev ? 'bet-up' : 'bet-down');
+    }
+  };
+
+  const handleStep = (delta) => {
+    const current = Number(watchedBet) || 0;
+    const next = Math.max(50, current + delta);
+    const maxAllowed =
+      balance !== null && balance !== undefined ? Number(balance) : next;
+    applyBetAmount(delta > 0 && maxAllowed > 0 ? Math.min(next, maxAllowed) : next);
   };
 
   const handleHalf = () => {
@@ -267,7 +287,7 @@ export default function BlackjackPage() {
     if (isDealing || isPlayerTurn) return;
 
     setIsDealing(true);
-    playSound('card-shuffle');
+    playSound('deal');
 
     try {
       const roundView = await startBlackjackRound(
@@ -285,7 +305,7 @@ export default function BlackjackPage() {
     if (!round?.roundId || !isPlayerTurn || isActing) return;
 
     setIsActing(true);
-    playSound('card-shuffle');
+    playSound('deal');
 
     const sentViaSocket = sendAction(round.roundId, action);
     if (sentViaSocket) {
@@ -375,6 +395,51 @@ export default function BlackjackPage() {
                   </span>
                 )}
               </div>
+
+              {/* Rules & Edge Cases Info */}
+              <Dialog>
+                <DialogTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    aria-label="Blackjack rules and edge cases"
+                    className="h-8 w-8 shrink-0 rounded-full border-gold/35 bg-felt-dark/80 text-gold-light hover:bg-gold/20 hover:text-gold"
+                  >
+                    <Info className="h-4 w-4" />
+                  </Button>
+                </DialogTrigger>
+                <DialogContent className="border-gold/30 bg-felt-dark text-white sm:max-w-lg">
+                  <DialogHeader>
+                    <DialogTitle className="font-heading text-xl text-gold">
+                      Blackjack Rules &amp; Edge Cases
+                    </DialogTitle>
+                    <DialogDescription className="text-white/70">
+                      Authoritative single-player Blackjack rules, payouts, and edge cases.
+                    </DialogDescription>
+                  </DialogHeader>
+                  <div className="space-y-3 text-sm text-white/85">
+                    <div>
+                      <h4 className="font-semibold text-gold-light">Core Rules</h4>
+                      <ul className="mt-1 list-disc space-y-1 pl-5 text-white/75">
+                        <li>Get closer to <span className="font-mono text-white">21</span> than the dealer without going over (busting).</li>
+                        <li>Aces count as <span className="font-mono text-white">11</span> or <span className="font-mono text-white">1</span> (automatically adjusted to avoid busting). Face cards = <span className="font-mono text-white">10</span>.</li>
+                        <li>Dealer stands on all <span className="font-mono text-white">17+</span> (S17) and hits on <span className="font-mono text-white">16</span> or less.</li>
+                        <li><strong>Natural Blackjack (3:2):</strong> Ace + 10-value on initial 2 cards pays <span className="font-mono text-white">2.5x</span> total.</li>
+                      </ul>
+                    </div>
+                    <div>
+                      <h4 className="font-semibold text-gold-light">Edge Cases &amp; House Rules</h4>
+                      <ul className="mt-1 list-disc space-y-1 pl-5 text-white/75">
+                        <li><strong>Push (Tie) = Bet Lost:</strong> If your final score ties the dealer&rsquo;s (including mutual natural 21), the house wins ties and the bet is <strong>not returned</strong>.</li>
+                        <li><strong>No Split / No Surrender:</strong> Splitting pairs and early/late surrender are not available.</li>
+                        <li><strong>Double Down:</strong> Doubles your bet (<span className="font-mono text-white">2x</span>), deals 1 card, and automatically stands. Only available on your initial 2-card hand if balance covers the extra bet.</li>
+                        <li><strong>Hidden Hole Card &amp; Reconnect:</strong> The dealer&rsquo;s second card stays masked (<span className="font-mono text-white">??</span>) until settlement. Refreshing mid-hand automatically restores your active round.</li>
+                      </ul>
+                    </div>
+                  </div>
+                </DialogContent>
+              </Dialog>
             </div>
           </div>
         </CardHeader>
@@ -517,16 +582,36 @@ export default function BlackjackPage() {
                     Avail: {balance != null ? Number(balance).toFixed(4) : '—'}
                   </span>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1.5">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={isDealing}
+                    onClick={() => handleStep(-50)}
+                    className="border-gold/30 bg-felt-dark/80 px-2 font-mono text-white hover:bg-gold/20 hover:text-gold-light"
+                  >
+                    -50
+                  </Button>
                   <Input
                     id="bj-betAmount"
                     type="number"
-                    step="0.0001"
+                    step="50"
                     min="0.0001"
                     disabled={isDealing}
                     className="border-gold/30 bg-felt-dark/90 font-mono text-white placeholder:text-white/40 focus-visible:border-gold"
                     {...register('betAmount')}
                   />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={isDealing}
+                    onClick={() => handleStep(50)}
+                    className="border-gold/30 bg-felt-dark/80 px-2 font-mono text-white hover:bg-gold/20 hover:text-gold-light"
+                  >
+                    +50
+                  </Button>
                   <Button
                     type="button"
                     variant="outline"
