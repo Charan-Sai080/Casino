@@ -16,6 +16,7 @@ public class GameSettlementService {
 
     private static final String TRANSACTION_TYPE_BET = "BET";
     private static final String TRANSACTION_TYPE_WIN = "WIN";
+    private static final String TRANSACTION_TYPE_REFUND = "REFUND";
 
     private final WalletService walletService;
 
@@ -65,6 +66,33 @@ public class GameSettlementService {
                 payout,
                 TRANSACTION_TYPE_WIN,
                 winIdempotencyKey,
+                gameType,
+                roundId
+        );
+    }
+
+    @Transactional
+    public BigDecimal refundPush(UUID accountId,
+                                 BigDecimal amount,
+                                 GameType gameType,
+                                 UUID roundId,
+                                 String baseIdempotencyKey) {
+        if (accountId == null) {
+            throw new IllegalArgumentException("Account ID cannot be null");
+        }
+        if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException("amount must be greater than 0");
+        }
+        if (gameType == null) {
+            throw new IllegalArgumentException("gameType must not be null");
+        }
+        String normalizedBaseKey = normalizeIdempotencyKey(baseIdempotencyKey);
+        String refundKey = normalizedBaseKey != null ? normalizedBaseKey + ":refund" : null;
+        return walletService.processTransaction(
+                accountId,
+                amount,
+                TRANSACTION_TYPE_REFUND,
+                refundKey,
                 gameType,
                 roundId
         );

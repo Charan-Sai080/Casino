@@ -2,25 +2,22 @@
 
 ## ✅ Completed (Milestone 1: Core Foundation & Identity)
 
-- **Task 1:** Core Entities & JPA Repositories (REVISION 1) — Verified & Locked
-- **Task 2:** Distributed Sessions (REVISION 2) — Verified & Locked
-- **Task 3:** Wallet Ledger & Pessimistic Locking (REVISION 1) — Verified & Locked
-- **Task 4:** Caching & Idempotency Wrappers (REVISION 1) — Verified & Locked
-- **Task 5:** Milestone 1 Codebase Hardening (REVISION 1) — Verified & Locked
-
----
+- **Task 1–5:** Core Entities, Redis Sessions, Pessimistic Wallet Ledger, Idempotency & Hardening — Verified & Locked
 
 ## ✅ Completed (Milestone 2: Reusable Provably Fair Engine & Dice)
 
-- **Task 2.0:** Pre-Milestone 2 Housekeeping & Real Test Execution — Approved & Verified
-- **Task 2.1:** Reusable Provably Fair Cryptographic Core (`ProvablyFairService`) — Approved & Verified
-- **Task 2.2:** Reusable Seed Lifecycle, Settlement Facade & Game Abstractions (REVISION 1) — Approved & Verified
-- **Task 2.3:** Dice Game Engine & Audit Persistence (REVISION 1) — Approved & Verified
-- **Task 2.4:** Fairness & Dice REST Controllers + Verification API — Approved & Verified
-- **Task 2.5:** Milestone 2 Cross-Cutting Hardening & Final Holistic Audit — Approved & Verified
+- **Task 2.0–2.5:** Test Enablement, `ProvablyFairService`, `SeedService`, `GameEngine`, `GameSettlementService`, `DiceGameEngine`, `FairnessController`, `DiceController` & Hardening — Approved & Verified (66/66 tests)
+
+## ✅ Completed (Milestone 3: Real-Time WebSockets & Authoritative Blackjack)
+
+- **Task 3.1:** Reusable WebSocket & STOMP Infrastructure (`com.casino.core.ws`) — Approved & Verified
+- **Task 3.2:** Reusable Card & Provably Fair Shuffle Core + Refund Settlement (`com.casino.core.game.card`) — Approved & Verified
+- **Task 3.3:** Blackjack State Machine, Entity & Engine (`com.casino.core.game.blackjack`) — Approved & Verified
+- **Task 3.4:** Blackjack REST + STOMP Controllers, Reconnect & Fairness Verify (REVISION 1) — Approved & Verified
+- **Task 3.5:** Cross-Cutting Hardening & Final Holistic Audit — Approved & Verified (127/127 tests)
 
 ---
 
 ## 🟢 Ready for Implementation
 
-(Milestone 2 complete — awaiting Milestone 3 Planning & Architecture)
+(Milestone 3 complete — awaiting Milestone 4 Planning & Architecture)

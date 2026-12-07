@@ -3,6 +3,7 @@ package com.casino.core.fairness;
 import com.casino.core.exception.GlobalExceptionHandler;
 import com.casino.core.fairness.dto.SeedResponse;
 import com.casino.core.fairness.dto.SeedRotationResponse;
+import com.casino.core.game.card.ProvablyFairDeckService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
@@ -15,8 +16,10 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
+import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -31,17 +34,23 @@ class FairnessControllerTest {
     private MockMvc mockMvc;
     private StubSeedService seedService;
     private ProvablyFairService provablyFairService;
+    private ProvablyFairDeckService provablyFairDeckService;
 
     @BeforeEach
     void setUp() {
         seedService = new StubSeedService();
         provablyFairService = new ProvablyFairService();
+        provablyFairDeckService = new ProvablyFairDeckService(provablyFairService);
 
         ObjectMapper objectMapper = new ObjectMapper()
                 .registerModule(new JavaTimeModule())
                 .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
 
-        FairnessController controller = new FairnessController(seedService, provablyFairService);
+        FairnessController controller = new FairnessController(
+                seedService,
+                provablyFairService,
+                provablyFairDeckService
+        );
         mockMvc = MockMvcBuilders.standaloneSetup(controller)
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .setMessageConverters(new MappingJackson2HttpMessageConverter(objectMapper))
@@ -229,7 +238,48 @@ class FairnessControllerTest {
                 .andExpect(jsonPath("$.gameType").value("DICE"))
                 .andExpect(jsonPath("$.serverSeedHash").value(expectedHash))
                 .andExpect(jsonPath("$.hmacHex").value(expectedHmac))
-                .andExpect(jsonPath("$.rollResult").value(expectedRoll.doubleValue()));
+                .andExpect(jsonPath("$.rollResult").value(expectedRoll.doubleValue()))
+                .andExpect(jsonPath("$.deck").doesNotExist());
+    }
+
+    @Test
+    void verifyBlackjackReturnsDeterministic52CardDeckAndOmitsRollResult() throws Exception {
+        String serverSeed = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+        String clientSeed = "bj-player-seed-2026";
+        long nonce = 3L;
+
+        String expectedHash = provablyFairService.hashSeed(serverSeed);
+        String expectedHmac = provablyFairService.computeHmacHex(serverSeed, clientSeed, nonce);
+        List<String> expectedDeck = provablyFairDeckService.shuffleDeckCodes(serverSeed, clientSeed, nonce);
+
+        String firstResponse = mockMvc.perform(get("/api/fairness/verify")
+                        .param("gameType", "BLACKJACK")
+                        .param("serverSeed", serverSeed)
+                        .param("clientSeed", clientSeed)
+                        .param("nonce", String.valueOf(nonce)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.gameType").value("BLACKJACK"))
+                .andExpect(jsonPath("$.serverSeedHash").value(expectedHash))
+                .andExpect(jsonPath("$.hmacHex").value(expectedHmac))
+                .andExpect(jsonPath("$.rollResult").doesNotExist())
+                .andExpect(jsonPath("$.deck", hasSize(52)))
+                .andExpect(jsonPath("$.deck[0]").value(expectedDeck.get(0)))
+                .andExpect(jsonPath("$.deck[51]").value(expectedDeck.get(51)))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        String secondResponse = mockMvc.perform(get("/api/fairness/verify")
+                        .param("gameType", "BLACKJACK")
+                        .param("serverSeed", serverSeed)
+                        .param("clientSeed", clientSeed)
+                        .param("nonce", String.valueOf(nonce)))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        assertEquals(firstResponse, secondResponse);
     }
 
     @Test
@@ -243,7 +293,7 @@ class FairnessControllerTest {
                 .andExpect(status().isBadRequest());
 
         mockMvc.perform(get("/api/fairness/verify")
-                        .param("gameType", "BLACKJACK")
+                        .param("gameType", "ROULETTE")
                         .param("serverSeed", serverSeed)
                         .param("clientSeed", "player-seed")
                         .param("nonce", "0"))

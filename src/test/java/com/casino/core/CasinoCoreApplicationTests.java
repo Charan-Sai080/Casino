@@ -6,6 +6,10 @@ import com.casino.core.fairness.FairnessController;
 import com.casino.core.fairness.GameSeedRepository;
 import com.casino.core.fairness.SeedService;
 import com.casino.core.game.GameSettlementService;
+import com.casino.core.game.blackjack.BlackjackController;
+import com.casino.core.game.blackjack.BlackjackGameEngine;
+import com.casino.core.game.blackjack.BlackjackRoundRepository;
+import com.casino.core.game.card.ProvablyFairDeckService;
 import com.casino.core.game.dice.DiceBetRepository;
 import com.casino.core.game.dice.DiceController;
 import com.casino.core.game.dice.DiceGameEngine;
@@ -13,6 +17,9 @@ import com.casino.core.repository.AccountRepository;
 import com.casino.core.repository.WalletTransactionRepository;
 import com.casino.core.service.SessionService;
 import com.casino.core.service.WalletService;
+import com.casino.core.ws.GameEventPublisher;
+import com.casino.core.ws.WebSocketConfig;
+import com.casino.core.ws.WebSocketPresenceService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -63,11 +70,17 @@ class CasinoCoreApplicationTests {
 		assertNotNull(applicationContext.getBean(WalletController.class));
 		assertNotNull(applicationContext.getBean(FairnessController.class));
 		assertNotNull(applicationContext.getBean(DiceController.class));
+		assertNotNull(applicationContext.getBean(BlackjackController.class));
 		assertNotNull(applicationContext.getBean(SessionService.class));
 		assertNotNull(applicationContext.getBean(WalletService.class));
 		assertNotNull(applicationContext.getBean(SeedService.class));
 		assertNotNull(applicationContext.getBean(GameSettlementService.class));
+		assertNotNull(applicationContext.getBean(ProvablyFairDeckService.class));
 		assertNotNull(applicationContext.getBean(DiceGameEngine.class));
+		assertNotNull(applicationContext.getBean(BlackjackGameEngine.class));
+		assertNotNull(applicationContext.getBean(WebSocketConfig.class));
+		assertNotNull(applicationContext.getBean(WebSocketPresenceService.class));
+		assertNotNull(applicationContext.getBean(GameEventPublisher.class));
 	}
 
 	@TestConfiguration
@@ -90,6 +103,11 @@ class CasinoCoreApplicationTests {
 		@Bean
 		DiceBetRepository diceBetRepository() {
 			return stubRepo(DiceBetRepository.class);
+		}
+
+		@Bean
+		BlackjackRoundRepository blackjackRoundRepository() {
+			return stubRepo(BlackjackRoundRepository.class);
 		}
 
 		@Bean

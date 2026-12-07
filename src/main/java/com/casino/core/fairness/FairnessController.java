@@ -7,6 +7,7 @@ import com.casino.core.fairness.dto.SeedRotateRequest;
 import com.casino.core.fairness.dto.SeedRotationResponse;
 import com.casino.core.fairness.dto.VerificationResponse;
 import com.casino.core.game.GameType;
+import com.casino.core.game.card.ProvablyFairDeckService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -19,7 +20,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.SessionAttribute;
 
-import java.math.BigDecimal;
 import java.util.UUID;
 
 /**
@@ -31,10 +31,14 @@ public class FairnessController {
 
     private final SeedService seedService;
     private final ProvablyFairService provablyFairService;
+    private final ProvablyFairDeckService provablyFairDeckService;
 
-    public FairnessController(SeedService seedService, ProvablyFairService provablyFairService) {
+    public FairnessController(SeedService seedService,
+                              ProvablyFairService provablyFairService,
+                              ProvablyFairDeckService provablyFairDeckService) {
         this.seedService = seedService;
         this.provablyFairService = provablyFairService;
+        this.provablyFairDeckService = provablyFairDeckService;
     }
 
     @GetMapping("/seeds/active")
@@ -79,13 +83,25 @@ public class FairnessController {
         String serverSeedHash = provablyFairService.hashSeed(serverSeed);
         String hmacHex = provablyFairService.computeHmacHex(serverSeed, clientSeed, nonce);
 
-        BigDecimal rollResult = switch (gameType) {
-            case DICE -> provablyFairService.deriveDiceRoll(hmacHex);
+        VerificationResponse response = switch (gameType) {
+            case DICE -> new VerificationResponse(
+                    GameType.DICE,
+                    serverSeedHash,
+                    hmacHex,
+                    provablyFairService.deriveDiceRoll(hmacHex)
+            );
+            case BLACKJACK -> new VerificationResponse(
+                    GameType.BLACKJACK,
+                    serverSeedHash,
+                    hmacHex,
+                    null,
+                    provablyFairDeckService.shuffleDeckCodes(serverSeed, clientSeed, nonce)
+            );
             default -> throw new IllegalArgumentException(
                     "Verification is not yet supported for gameType: " + gameType
             );
         };
 
-        return ResponseEntity.ok(new VerificationResponse(gameType, serverSeedHash, hmacHex, rollResult));
+        return ResponseEntity.ok(response);
     }
 }

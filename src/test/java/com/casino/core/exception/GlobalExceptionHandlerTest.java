@@ -39,4 +39,14 @@ class GlobalExceptionHandlerTest {
         assertEquals(HttpStatus.BAD_REQUEST, noFunds.getStatusCode());
         assertEquals("Insufficient funds", noFunds.getBody());
     }
+
+    @Test
+    void illegalStateReturns409ConflictWithMessage() {
+        ResponseEntity<String> conflict = handler.handleConflictExceptions(
+                new IllegalStateException("Finish active Blackjack round before starting a new one")
+        );
+
+        assertEquals(HttpStatus.CONFLICT, conflict.getStatusCode());
+        assertEquals("Finish active Blackjack round before starting a new one", conflict.getBody());
+    }
 }

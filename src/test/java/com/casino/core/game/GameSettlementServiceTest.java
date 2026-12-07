@@ -155,6 +155,64 @@ class GameSettlementServiceTest {
     }
 
     @Test
+    void refundPushForwardsRefundTransactionWithSuffixedIdempotencyKey() {
+        UUID accountId = UUID.randomUUID();
+        UUID roundId = UUID.randomUUID();
+        BigDecimal refundAmount = new BigDecimal("50.0000");
+        walletService.nextBalance = new BigDecimal("1000.0000");
+
+        BigDecimal result = settlementService.refundPush(accountId, refundAmount, GameType.BLACKJACK, roundId, "bj-key-1");
+
+        assertEquals(new BigDecimal("1000.0000"), result);
+        assertEquals(1, walletService.calls);
+        assertEquals(accountId, walletService.lastAccountId);
+        assertEquals(refundAmount, walletService.lastAmount);
+        assertEquals("REFUND", walletService.lastType);
+        assertEquals("bj-key-1:refund", walletService.lastIdempotencyKey);
+        assertEquals(GameType.BLACKJACK, walletService.lastGameType);
+        assertEquals(roundId, walletService.lastRoundId);
+    }
+
+    @Test
+    void refundPushHandlesNullAndBlankBaseIdempotencyKey() {
+        UUID accountId = UUID.randomUUID();
+        UUID roundId = UUID.randomUUID();
+
+        settlementService.refundPush(accountId, new BigDecimal("10.00"), GameType.BLACKJACK, roundId, null);
+        assertEquals("REFUND", walletService.lastType);
+        assertNull(walletService.lastIdempotencyKey);
+
+        settlementService.refundPush(accountId, new BigDecimal("10.00"), GameType.BLACKJACK, roundId, "");
+        assertNull(walletService.lastIdempotencyKey);
+
+        settlementService.refundPush(accountId, new BigDecimal("10.00"), GameType.BLACKJACK, roundId, "   ");
+        assertNull(walletService.lastIdempotencyKey);
+
+        settlementService.refundPush(accountId, new BigDecimal("10.00"), GameType.BLACKJACK, roundId, "  bj-key-2  ");
+        assertEquals("bj-key-2:refund", walletService.lastIdempotencyKey);
+    }
+
+    @Test
+    void refundPushRejectsInvalidInputs() {
+        UUID accountId = UUID.randomUUID();
+        UUID roundId = UUID.randomUUID();
+
+        IllegalArgumentException accountEx = assertThrows(IllegalArgumentException.class,
+                () -> settlementService.refundPush(null, new BigDecimal("10.00"), GameType.BLACKJACK, roundId, "k1"));
+        assertEquals("Account ID cannot be null", accountEx.getMessage());
+
+        assertThrows(IllegalArgumentException.class,
+                () -> settlementService.refundPush(accountId, null, GameType.BLACKJACK, roundId, "k1"));
+        assertThrows(IllegalArgumentException.class,
+                () -> settlementService.refundPush(accountId, BigDecimal.ZERO, GameType.BLACKJACK, roundId, "k2"));
+        assertThrows(IllegalArgumentException.class,
+                () -> settlementService.refundPush(accountId, new BigDecimal("-5.00"), GameType.BLACKJACK, roundId, "k3"));
+        assertThrows(IllegalArgumentException.class,
+                () -> settlementService.refundPush(accountId, new BigDecimal("10.00"), null, roundId, "k4"));
+        assertEquals(0, walletService.calls);
+    }
+
+    @Test
     void realWalletServiceRecordsGameTypeRoundIdAndChecksInsufficientFunds() throws Exception {
         UUID accountId = UUID.randomUUID();
         UUID roundId = UUID.randomUUID();
@@ -220,6 +278,20 @@ class GameSettlementServiceTest {
         assertEquals("round-key:win", winTx.getIdempotencyKey());
         assertEquals(GameType.DICE, winTx.getGameType());
         assertEquals(roundId, winTx.getRoundId());
+
+        UUID pushRoundId = UUID.randomUUID();
+        BigDecimal afterSecondBet = realSettlement.debitBet(accountId, new BigDecimal("20.0000"), GameType.BLACKJACK, pushRoundId, "bj-key");
+        assertEquals(new BigDecimal("119.2000"), afterSecondBet);
+
+        BigDecimal afterRefund = realSettlement.refundPush(accountId, new BigDecimal("20.0000"), GameType.BLACKJACK, pushRoundId, "bj-key");
+        assertEquals(new BigDecimal("139.2000"), afterRefund);
+
+        WalletTransaction refundTx = ledger.get(4);
+        assertEquals(new BigDecimal("20.0000"), refundTx.getAmount());
+        assertEquals("REFUND", refundTx.getTransactionType());
+        assertEquals("bj-key:refund", refundTx.getIdempotencyKey());
+        assertEquals(GameType.BLACKJACK, refundTx.getGameType());
+        assertEquals(pushRoundId, refundTx.getRoundId());
 
         assertThrows(InsufficientFundsException.class,
                 () -> realSettlement.debitBet(accountId, new BigDecimal("200.0000"), GameType.DICE, UUID.randomUUID(), "too-big"));
