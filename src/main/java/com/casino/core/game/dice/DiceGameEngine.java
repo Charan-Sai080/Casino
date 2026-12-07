@@ -12,6 +12,7 @@ import com.casino.core.game.GameType;
 import com.casino.core.game.dice.dto.DiceBetHistoryItem;
 import com.casino.core.game.dice.dto.DiceBetRequest;
 import com.casino.core.game.dice.dto.DiceBetResponse;
+import com.casino.core.observability.CasinoMetricsRegistry;
 import com.casino.core.repository.AccountRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -47,6 +48,7 @@ public class DiceGameEngine implements GameEngine<DiceBetRequest, DiceBetRespons
     private final AccountRepository accountRepository;
     private final GameSeedRepository gameSeedRepository;
     private final DomainEventPublisher domainEventPublisher;
+    private final CasinoMetricsRegistry casinoMetricsRegistry;
 
     public DiceGameEngine(GameSettlementService gameSettlementService,
                           SeedService seedService,
@@ -54,7 +56,8 @@ public class DiceGameEngine implements GameEngine<DiceBetRequest, DiceBetRespons
                           DiceBetRepository diceBetRepository,
                           AccountRepository accountRepository,
                           GameSeedRepository gameSeedRepository,
-                          DomainEventPublisher domainEventPublisher) {
+                          DomainEventPublisher domainEventPublisher,
+                          CasinoMetricsRegistry casinoMetricsRegistry) {
         this.gameSettlementService = gameSettlementService;
         this.seedService = seedService;
         this.provablyFairService = provablyFairService;
@@ -62,6 +65,7 @@ public class DiceGameEngine implements GameEngine<DiceBetRequest, DiceBetRespons
         this.accountRepository = accountRepository;
         this.gameSeedRepository = gameSeedRepository;
         this.domainEventPublisher = domainEventPublisher;
+        this.casinoMetricsRegistry = casinoMetricsRegistry;
     }
 
     @Override
@@ -151,6 +155,7 @@ public class DiceGameEngine implements GameEngine<DiceBetRequest, DiceBetRespons
                 won ? "WIN" : "LOSS",
                 savedBet.getCreatedAt()
         ));
+        casinoMetricsRegistry.recordBet(GameType.DICE, normalizedBetAmount, won ? "WIN" : "LOSS");
 
         return new DiceBetResponse(
                 savedBet.getId(),

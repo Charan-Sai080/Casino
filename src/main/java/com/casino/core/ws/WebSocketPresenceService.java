@@ -90,6 +90,14 @@ public class WebSocketPresenceService {
         return activeSessionsByAccount.size();
     }
 
+    public int getTotalActiveSessionCount() {
+        int total = 0;
+        for (Set<String> sessions : activeSessionsByAccount.values()) {
+            total += sessions.size();
+        }
+        return total;
+    }
+
     private static UUID extractAccountId(Principal user) {
         if (user == null) {
             return null;

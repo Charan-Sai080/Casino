@@ -1,5 +1,6 @@
 package com.casino.core;
 
+import com.casino.core.admin.AdminDashboardController;
 import com.casino.core.controller.SessionController;
 import com.casino.core.controller.WalletController;
 import com.casino.core.event.DomainEventPublisher;
@@ -29,6 +30,12 @@ import com.casino.core.game.card.ProvablyFairDeckService;
 import com.casino.core.game.dice.DiceBetRepository;
 import com.casino.core.game.dice.DiceController;
 import com.casino.core.game.dice.DiceGameEngine;
+import com.casino.core.observability.CasinoMetricsRegistry;
+import com.casino.core.observability.CorrelationIdFilter;
+import com.casino.core.observability.MetricsController;
+import com.casino.core.observability.MetricsFilter;
+import com.casino.core.observability.RateLimitFilter;
+import com.casino.core.observability.RedisRateLimiterService;
 import com.casino.core.repository.AccountRepository;
 import com.casino.core.repository.WalletTransactionRepository;
 import com.casino.core.service.SessionService;
@@ -113,6 +120,13 @@ class CasinoCoreApplicationTests {
 		assertNotNull(applicationContext.getBean(StatsController.class));
 		assertNotNull(applicationContext.getBean(LeaderboardController.class));
 		assertNotNull(applicationContext.getBean(AuditController.class));
+		assertNotNull(applicationContext.getBean(CorrelationIdFilter.class));
+		assertNotNull(applicationContext.getBean(MetricsFilter.class));
+		assertNotNull(applicationContext.getBean(CasinoMetricsRegistry.class));
+		assertNotNull(applicationContext.getBean(MetricsController.class));
+		assertNotNull(applicationContext.getBean(RedisRateLimiterService.class));
+		assertNotNull(applicationContext.getBean(RateLimitFilter.class));
+		assertNotNull(applicationContext.getBean(AdminDashboardController.class));
 	}
 
 	@TestConfiguration
@@ -203,6 +217,8 @@ class CasinoCoreApplicationTests {
 						case "hashCode" -> System.identityHashCode(proxy);
 						case "equals" -> proxy == args[0];
 						case "toString" -> repoInterface.getSimpleName() + "Stub";
+						case "count", "countByStatus" -> 0L;
+						case "findByStatus" -> java.util.List.of();
 						default -> null;
 					}
 			);

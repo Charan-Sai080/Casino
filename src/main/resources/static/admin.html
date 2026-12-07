@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CasinoCore Admin Dashboard</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --surface-alt: #273449;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --green: #22c55e;
+      --red: #ef4444;
+      --amber: #f59e0b;
+      --blue: #3b82f6;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 24px;
+    }
+    .container { max-width: 1200px; margin: 0 auto; }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 24px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+    h1 { margin: 0; font-size: 1.5rem; }
+    .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    input[type="password"], input[type="text"] {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 8px 12px;
+      border-radius: 6px;
+      min-width: 240px;
+    }
+    button {
+      background: var(--blue);
+      color: #fff;
+      border: none;
+      padding: 8px 14px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    button:hover { opacity: 0.9; }
+    button.warn { background: var(--amber); color: #111827; }
+    button.secondary { background: var(--surface-alt); border: 1px solid var(--border); }
+    .status-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      margin-bottom: 20px;
+    }
+    .badge {
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      background: var(--surface);
+      border: 1px solid var(--border);
+    }
+    .badge.up { border-color: var(--green); color: var(--green); }
+    .badge.down { border-color: var(--red); color: var(--red); }
+    .message { color: var(--muted); font-size: 0.9rem; }
+    .message.error { color: var(--red); }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 14px;
+      margin-bottom: 28px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+    }
+    .card-label { font-size: 0.8rem; color: var(--muted); margin-bottom: 6px; }
+    .card-value { font-size: 1.5rem; font-weight: 700; }
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 18px;
+    }
+    .panel-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .panel-header h2 { margin: 0; font-size: 1.15rem; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td {
+      text-align: left;
+      padding: 10px 8px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    th { color: var(--muted); font-weight: 600; }
+    code {
+      background: var(--bg);
+      padding: 2px 5px;
+      border-radius: 4px;
+      font-size: 0.82rem;
+      word-break: break-all;
+    }
+    .pagination { display: flex; gap: 8px; align-items: center; margin-top: 12px; }
+  </style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <h1>CasinoCore Admin Dashboard</h1>
+    <div class="controls">
+      <input id="adminKeyInput" type="password" placeholder="Enter X-Admin-Key" autocomplete="off" />
+      <button id="refreshBtn" type="button">Refresh</button>
+      <button id="retryOutboxBtn" class="warn" type="button">Retry Failed Outbox</button>
+    </div>
+  </header>
+
+  <div class="status-bar">
+    <span id="dbBadge" class="badge">DB: Unknown</span>
+    <span id="redisBadge" class="badge">Redis: Unknown</span>
+    <span id="statusMsg" class="message">Enter X-Admin-Key and click Refresh.</span>
+  </div>
+
+  <section class="grid">
+    <div class="card"><div class="card-label">Online Accounts</div><div id="onlineAccounts" class="card-value">-</div></div>
+    <div class="card"><div class="card-label">Active WS Connections</div><div id="activeWsConnections" class="card-value">-</div></div>
+    <div class="card"><div class="card-label">Total Accounts</div><div id="totalAccounts" class="card-value">-</div></div>
+    <div class="card"><div class="card-label">Outbox Pending</div><div id="outboxPending" class="card-value">-</div></div>
+    <div class="card"><div class="card-label">Outbox Sent</div><div id="outboxSent" class="card-value">-</div></div>
+    <div class="card"><div class="card-label">Outbox Failed</div><div id="outboxFailed" class="card-value">-</div></div>
+    <div class="card"><div class="card-label">DLQ Events</div><div id="dlqCount" class="card-value">-</div></div>
+    <div class="card"><div class="card-label">HTTP Requests</div><div id="totalHttpRequests" class="card-value">-</div></div>
+    <div class="card"><div class="card-label">Rate Limit Rejections</div><div id="totalRateLimitRejections" class="card-value">-</div></div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-header">
+      <h2>Dead-Letter Queue (DLQ)</h2>
+      <div class="pagination">
+        <button id="prevPageBtn" class="secondary" type="button">Prev</button>
+        <span id="pageInfo" class="message">Page 1</span>
+        <button id="nextPageBtn" class="secondary" type="button">Next</button>
+      </div>
+    </div>
+    <table>
+      <thead>
+      <tr>
+        <th>Received At</th>
+        <th>Queue</th>
+        <th>Routing Key</th>
+        <th>Error</th>
+        <th>Payload</th>
+      </tr>
+      </thead>
+      <tbody id="dlqTableBody">
+      <tr><td colspan="5" class="message">No data loaded.</td></tr>
+      </tbody>
+    </table>
+  </section>
+</div>
+
+<script>
+  const state = { page: 0, size: 20, totalPages: 0 };
+  const keyInput = document.getElementById('adminKeyInput');
+  const statusMsg = document.getElementById('statusMsg');
+
+  function getHeaders() {
+    return { 'X-Admin-Key': keyInput.value.trim() };
+  }
+
+  function setStatus(text, isError = false) {
+    statusMsg.textContent = text;
+    statusMsg.className = isError ? 'message error' : 'message';
+  }
+
+  function setBadge(el, label, isUp) {
+    el.textContent = `${label}: ${isUp ? 'UP' : 'DOWN'}`;
+    el.className = `badge ${isUp ? 'up' : 'down'}`;
+  }
+
+  async function loadOverview() {
+    const res = await fetch('/api/admin/overview', { headers: getHeaders() });
+    if (!res.ok) {
+      throw new Error(`Overview request failed (${res.status})`);
+    }
+    const data = await res.json();
+    setBadge(document.getElementById('dbBadge'), 'DB', data.dbUp);
+    setBadge(document.getElementById('redisBadge'), 'Redis', data.redisUp);
+    document.getElementById('onlineAccounts').textContent = data.onlineAccounts;
+    document.getElementById('activeWsConnections').textContent = data.activeWsConnections;
+    document.getElementById('totalAccounts').textContent = data.totalAccounts;
+    document.getElementById('outboxPending').textContent = data.outboxPending;
+    document.getElementById('outboxSent').textContent = data.outboxSent;
+    document.getElementById('outboxFailed').textContent = data.outboxFailed;
+    document.getElementById('dlqCount').textContent = data.dlqCount;
+    document.getElementById('totalHttpRequests').textContent = data.totalHttpRequests;
+    document.getElementById('totalRateLimitRejections').textContent = data.totalRateLimitRejections;
+    setStatus(`Last updated: ${data.timestamp}`);
+  }
+
+  async function loadDlq() {
+    const res = await fetch(`/api/admin/dlq?page=${state.page}&size=${state.size}`, { headers: getHeaders() });
+    if (!res.ok) {
+      throw new Error(`DLQ request failed (${res.status})`);
+    }
+    const pageData = await res.json();
+    state.totalPages = pageData.totalPages || 0;
+    document.getElementById('pageInfo').textContent = `Page ${state.page + 1} of ${Math.max(state.totalPages, 1)}`;
+    const tbody = document.getElementById('dlqTableBody');
+    tbody.innerHTML = '';
+    if (!pageData.content || pageData.content.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="5" class="message">No dead-letter events found.</td></tr>';
+      return;
+    }
+    for (const item of pageData.content) {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td>${escapeHtml(item.receivedAt || '')}</td>
+        <td><code>${escapeHtml(item.originalQueue || '')}</code></td>
+        <td><code>${escapeHtml(item.routingKey || '')}</code></td>
+        <td>${escapeHtml(item.errorMessage || '')}</td>
+        <td><code>${escapeHtml(item.payload || '')}</code></td>
+      `;
+      tbody.appendChild(tr);
+    }
+  }
+
+  async function refreshAll() {
+    try {
+      await Promise.all([loadOverview(), loadDlq()]);
+    } catch (err) {
+      setStatus(err.message, true);
+    }
+  }
+
+  async function retryFailedOutbox() {
+    try {
+      const res = await fetch('/api/admin/outbox/retry-failed', {
+        method: 'POST',
+        headers: getHeaders()
+      });
+      if (!res.ok) {
+        throw new Error(`Retry request failed (${res.status})`);
+      }
+      const data = await res.json();
+      setStatus(`Requeued ${data.requeued} failed event(s), relayed ${data.relayed}.`);
+      await refreshAll();
+    } catch (err) {
+      setStatus(err.message, true);
+    }
+  }
+
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  document.getElementById('refreshBtn').addEventListener('click', refreshAll);
+  document.getElementById('retryOutboxBtn').addEventListener('click', retryFailedOutbox);
+  document.getElementById('prevPageBtn').addEventListener('click', () => {
+    if (state.page > 0) {
+      state.page -= 1;
+      loadDlq().catch(err => setStatus(err.message, true));
+    }
+  });
+  document.getElementById('nextPageBtn').addEventListener('click', () => {
+    if (state.page + 1 < state.totalPages) {
+      state.page += 1;
+      loadDlq().catch(err => setStatus(err.message, true));
+    }
+  });
+</script>
+</body>
+</html>

@@ -31,6 +31,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.http.HttpHeaders;
 import org.springframework.messaging.converter.MappingJackson2MessageConverter;
 import org.springframework.messaging.simp.stomp.StompCommand;
@@ -423,6 +424,8 @@ class WebSocketStompIntegrationTest {
                         case "hashCode" -> System.identityHashCode(proxy);
                         case "equals" -> proxy == args[0];
                         case "toString" -> "StubOutboxEventRepository";
+                        case "countByStatus" -> 0L;
+                        case "findByStatus" -> List.of();
                         default -> null;
                     }
             );
@@ -457,6 +460,8 @@ class WebSocketStompIntegrationTest {
                         case "hashCode" -> System.identityHashCode(proxy);
                         case "equals" -> proxy == args[0];
                         case "toString" -> repoInterface.getSimpleName() + "Stub";
+                        case "count", "countByStatus" -> 0L;
+                        case "findByStatus" -> List.of();
                         default -> null;
                     }
             );
@@ -512,7 +517,30 @@ class WebSocketStompIntegrationTest {
                         default -> null;
                     }
             );
-            return new StringRedisTemplate(factory);
+            Map<String, java.util.concurrent.atomic.AtomicLong> counters = new ConcurrentHashMap<>();
+            @SuppressWarnings("unchecked")
+            ValueOperations<String, String> valueOps = (ValueOperations<String, String>) Proxy.newProxyInstance(
+                    ValueOperations.class.getClassLoader(),
+                    new Class<?>[]{ValueOperations.class},
+                    (proxy, method, args) -> {
+                        if ("increment".equals(method.getName()) && args != null && args.length == 1) {
+                            String key = String.valueOf(args[0]);
+                            return counters.computeIfAbsent(key, ignored -> new java.util.concurrent.atomic.AtomicLong()).incrementAndGet();
+                        }
+                        return null;
+                    }
+            );
+            return new StringRedisTemplate(factory) {
+                @Override
+                public ValueOperations<String, String> opsForValue() {
+                    return valueOps;
+                }
+
+                @Override
+                public Boolean expire(String key, java.time.Duration timeout) {
+                    return Boolean.TRUE;
+                }
+            };
         }
 
         private static void setField(Object target, String fieldName, Object value) {

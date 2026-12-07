@@ -1,9 +1,8 @@
 # Project Progress
 
 ## Status
-- **Current Milestone**: Milestone 4 - Distributed Event Processing (RabbitMQ) — **100% Complete & Audited**
-- **Current Phase**: Milestone 4 Complete $\rightarrow$ Ready for Milestone 5 Planning
-- **Next Phase**: Planner: Define Scope for Milestone 5 (Observability, Rate Limiting, Metrics & Admin Dashboard)
+- **Current Milestone**: Milestone 5 - Observability & Production Readiness — **100% Complete & Audited**
+- **Current Phase**: All MVP Milestones (1–5) Complete $\rightarrow$ Ready for Hosting & Post-MVP Games (Roulette / Baccarat / Broadcasts)
 
 ## Completed
 - [x] Initial Project Classification & Risk Assessment
@@ -15,12 +14,13 @@
 - [x] Milestone 2: Reusable Provably Fair Game Engine & Dice (100% Complete & Audited, 66/66 tests)
 - [x] Milestone 3: Real-Time WebSockets & Authoritative Blackjack (100% Complete & Audited, 127/127 tests)
 - [x] Milestone 4: Distributed Event Processing (RabbitMQ Workers, Stats, Leaderboards, DLQ) (100% Complete & Audited, 170/170 tests)
-  - [x] 4.0 Planner, Architect & Task Manager
-  - [x] Task 4.1: Event Contracts, Transactional Outbox & RabbitMQ Topology
-  - [x] Task 4.2: Engine Outbox Wiring + Idempotent Consumer Guard & Audit/DLQ Workers
-  - [x] Task 4.3: Player Stats & Redis Leaderboard Workers
-  - [x] Task 4.4: Stats, Leaderboard & Audit REST APIs + Integration Tests
-  - [x] Task 4.5: Cross-Cutting Hardening & Final Holistic Audit
+- [x] Milestone 5: Observability & Production Readiness (100% Complete & Audited, 199/199 tests)
+  - [x] 5.0 Planner, Architect & Task Manager
+  - [x] Task 5.1: Correlation IDs, Structured MDC Logging & Prometheus Metrics
+  - [x] Task 5.2: Distributed Redis Rate Limiting (`RateLimitFilter`)
+  - [x] Task 5.3: Secured Admin API, Monitoring Configs & Static Admin Dashboard UI
+  - [x] Task 5.4: Concurrency Contention Tests, Holistic Audit & Final Release Polish
 
-## In Progress / Remaining Work
-- [ ] Milestone 5: Observability & Production Readiness (Rate Limiting, Prometheus/Grafana, Admin Dashboard)
+## Post-MVP Roadmap (After Hosting)
+- [ ] Multi-Seat Table Broadcasts & Redis Pub/Sub STOMP Scaling
+- [ ] Additional Games (Roulette & Baccarat reusing `GameEngine`, `ProvablyFairService`, `ProvablyFairDeckService`)

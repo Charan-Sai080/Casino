@@ -22,4 +22,8 @@ public interface OutboxEventRepository extends JpaRepository<OutboxEvent, UUID> 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT e FROM OutboxEvent e WHERE e.id = :id")
     Optional<OutboxEvent> findByIdForUpdate(@Param("id") UUID id);
+
+    long countByStatus(OutboxStatus status);
+
+    List<OutboxEvent> findByStatus(OutboxStatus status);
 }

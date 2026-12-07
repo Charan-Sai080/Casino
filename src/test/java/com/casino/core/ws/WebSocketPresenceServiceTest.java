@@ -33,16 +33,19 @@ class WebSocketPresenceServiceTest {
         assertEquals(2, presenceService.getActiveSessionCount(accountA));
         assertEquals(1, presenceService.getActiveSessionCount(accountB));
         assertEquals(2, presenceService.getOnlineAccountCount());
+        assertEquals(3, presenceService.getTotalActiveSessionCount());
 
         presenceService.handleSessionDisconnect(disconnectEvent(accountA.toString(), "tab-1"));
         assertTrue(presenceService.isOnline(accountA));
         assertEquals(1, presenceService.getActiveSessionCount(accountA));
         assertEquals(2, presenceService.getOnlineAccountCount());
+        assertEquals(2, presenceService.getTotalActiveSessionCount());
 
         presenceService.handleSessionDisconnect(disconnectEvent(accountA.toString(), "tab-2"));
         assertFalse(presenceService.isOnline(accountA));
         assertEquals(0, presenceService.getActiveSessionCount(accountA));
         assertEquals(1, presenceService.getOnlineAccountCount());
+        assertEquals(1, presenceService.getTotalActiveSessionCount());
     }
 
     @Test

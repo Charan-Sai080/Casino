@@ -4,6 +4,7 @@ import com.casino.core.domain.Account;
 import com.casino.core.event.worker.AuditLog;
 import com.casino.core.event.worker.AuditLogRepository;
 import com.casino.core.event.worker.AuditWorkerService;
+import com.casino.core.event.worker.DeadLetterEventRepository;
 import com.casino.core.event.worker.IdempotentEventExecutor;
 import com.casino.core.event.worker.LeaderboardEntryDto;
 import com.casino.core.event.worker.LeaderboardMetric;
@@ -27,7 +28,9 @@ import com.casino.core.game.dice.DiceCondition;
 import com.casino.core.game.dice.DiceGameEngine;
 import com.casino.core.game.dice.dto.DiceBetRequest;
 import com.casino.core.game.dice.dto.DiceBetResponse;
+import com.casino.core.observability.CasinoMetricsRegistry;
 import com.casino.core.repository.AccountRepository;
+import com.casino.core.ws.WebSocketPresenceService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
@@ -170,6 +173,18 @@ class EventPipelineIntegrationTest {
                                 .limit(limit)
                                 .toList();
                     }
+                    case "countByStatus" -> {
+                        OutboxStatus status = (OutboxStatus) args[0];
+                        yield outboxStore.values().stream()
+                                .filter(e -> e.getStatus() == status)
+                                .count();
+                    }
+                    case "findByStatus" -> {
+                        OutboxStatus status = (OutboxStatus) args[0];
+                        yield outboxStore.values().stream()
+                                .filter(e -> e.getStatus() == status)
+                                .toList();
+                    }
                     default -> throw new UnsupportedOperationException("Unexpected OutboxEventRepository call: " + method.getName());
                 }
         );
@@ -217,6 +232,17 @@ class EventPipelineIntegrationTest {
             }
         };
 
+        DeadLetterEventRepository dlqRepo = (DeadLetterEventRepository) Proxy.newProxyInstance(
+                DeadLetterEventRepository.class.getClassLoader(),
+                new Class<?>[]{DeadLetterEventRepository.class},
+                (proxy, method, args) -> "count".equals(method.getName()) ? 0L : null
+        );
+        CasinoMetricsRegistry metricsRegistry = new CasinoMetricsRegistry(
+                new WebSocketPresenceService(),
+                outboxEventRepository,
+                dlqRepo
+        );
+
         diceGameEngine = new DiceGameEngine(
                 settlementService,
                 seedService,
@@ -224,7 +250,8 @@ class EventPipelineIntegrationTest {
                 diceBetRepository,
                 accountRepository,
                 gameSeedRepository,
-                domainEventPublisher
+                domainEventPublisher,
+                metricsRegistry
         );
 
         ProcessedEventRepository processedEventRepository = (ProcessedEventRepository) Proxy.newProxyInstance(

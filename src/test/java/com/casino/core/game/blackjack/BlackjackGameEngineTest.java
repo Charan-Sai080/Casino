@@ -4,6 +4,10 @@ import com.casino.core.domain.Account;
 import com.casino.core.event.DomainEventPublisher;
 import com.casino.core.event.GameResolvedPayload;
 import com.casino.core.event.OutboxEvent;
+import com.casino.core.event.OutboxEventRepository;
+import com.casino.core.event.worker.DeadLetterEventRepository;
+import com.casino.core.observability.CasinoMetricsRegistry;
+import com.casino.core.ws.WebSocketPresenceService;
 import com.casino.core.exception.InsufficientFundsException;
 import com.casino.core.fairness.GameSeed;
 import com.casino.core.fairness.GameSeedRepository;
@@ -199,6 +203,22 @@ class BlackjackGameEngineTest {
                 }
         );
 
+        OutboxEventRepository outboxRepo = (OutboxEventRepository) Proxy.newProxyInstance(
+                OutboxEventRepository.class.getClassLoader(),
+                new Class<?>[]{OutboxEventRepository.class},
+                (proxy, method, args) -> "countByStatus".equals(method.getName()) ? 0L : null
+        );
+        DeadLetterEventRepository dlqRepo = (DeadLetterEventRepository) Proxy.newProxyInstance(
+                DeadLetterEventRepository.class.getClassLoader(),
+                new Class<?>[]{DeadLetterEventRepository.class},
+                (proxy, method, args) -> "count".equals(method.getName()) ? 0L : null
+        );
+        CasinoMetricsRegistry metricsRegistry = new CasinoMetricsRegistry(
+                new WebSocketPresenceService(),
+                outboxRepo,
+                dlqRepo
+        );
+
         engine = new BlackjackGameEngine(
                 settlementService,
                 seedService,
@@ -207,7 +227,8 @@ class BlackjackGameEngineTest {
                 accountRepository,
                 gameSeedRepository,
                 walletTransactionRepository,
-                domainEventPublisher
+                domainEventPublisher,
+                metricsRegistry
         );
     }
 

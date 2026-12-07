@@ -12,6 +12,7 @@ import com.casino.core.game.blackjack.dto.BlackjackRoundView;
 import com.casino.core.game.blackjack.dto.StartBlackjackRequest;
 import com.casino.core.game.card.Card;
 import com.casino.core.game.card.ProvablyFairDeckService;
+import com.casino.core.observability.CasinoMetricsRegistry;
 import com.casino.core.repository.AccountRepository;
 import com.casino.core.repository.WalletTransactionRepository;
 import org.springframework.data.domain.Page;
@@ -55,6 +56,7 @@ public class BlackjackGameEngine {
     private final GameSeedRepository gameSeedRepository;
     private final WalletTransactionRepository walletTransactionRepository;
     private final DomainEventPublisher domainEventPublisher;
+    private final CasinoMetricsRegistry casinoMetricsRegistry;
 
     public BlackjackGameEngine(GameSettlementService gameSettlementService,
                                SeedService seedService,
@@ -63,7 +65,8 @@ public class BlackjackGameEngine {
                                AccountRepository accountRepository,
                                GameSeedRepository gameSeedRepository,
                                WalletTransactionRepository walletTransactionRepository,
-                               DomainEventPublisher domainEventPublisher) {
+                               DomainEventPublisher domainEventPublisher,
+                               CasinoMetricsRegistry casinoMetricsRegistry) {
         this.gameSettlementService = gameSettlementService;
         this.seedService = seedService;
         this.provablyFairDeckService = provablyFairDeckService;
@@ -72,6 +75,7 @@ public class BlackjackGameEngine {
         this.gameSeedRepository = gameSeedRepository;
         this.walletTransactionRepository = walletTransactionRepository;
         this.domainEventPublisher = domainEventPublisher;
+        this.casinoMetricsRegistry = casinoMetricsRegistry;
     }
 
     @Transactional
@@ -450,6 +454,7 @@ public class BlackjackGameEngine {
                 outcome.name(),
                 savedRound.getCompletedAt()
         ));
+        casinoMetricsRegistry.recordBet(GameType.BLACKJACK, totalBet, outcome.name());
     }
 
     private static Card drawNextCard(List<Card> deck, int drawIndex) {
