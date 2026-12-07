@@ -1,0 +1,25 @@
+@import "tailwindcss";
+
+@theme {
+  --color-felt: #1a5c38;
+  --color-felt-dark: #0d3b24;
+  --color-gold: #d4af37;
+  --color-gold-light: #f0d060;
+  --color-win: #27ae60;
+  --color-lose: #c0392b;
+  --color-card-back: #8b0000;
+  --font-heading: "Playfair Display", serif;
+  --font-body: "Inter", sans-serif;
+  --font-mono: "JetBrains Mono", monospace;
+}
+
+.casino-bg {
+  background-color: var(--color-felt-dark);
+  background-image: url('/textures/felt-green-512.jpg');
+  background-repeat: repeat;
+  background-size: 512px 512px;
+}
+
+.casino-vignette {
+  background: radial-gradient(ellipse at center, transparent 30%, rgba(0, 0, 0, 0.7) 100%);
+}
