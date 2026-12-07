@@ -36,7 +36,8 @@ if lsof -i :8080 -sTCP:LISTEN >/dev/null 2>&1; then
   echo "3/4 Port 8080 is already listening; reusing existing backend."
 else
   echo "3/4 Starting Spring Boot backend on http://localhost:8080 ..."
-  ./mvnw spring-boot:run > "${ROOT_DIR}/.dev-backend.log" 2>&1 &
+  chmod +x "${ROOT_DIR}/mvnw"
+  bash "${ROOT_DIR}/mvnw" spring-boot:run > "${ROOT_DIR}/.dev-backend.log" 2>&1 &
   BACKEND_PID=$!
 
   echo -n "Waiting for backend to be ready"
