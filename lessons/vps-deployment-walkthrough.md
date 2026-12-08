@@ -34,6 +34,7 @@ Nginx on Host (:80 -> 301 redirect, :443 Let's Encrypt TLS)
   scp -i /Users/charancherry/dev/ssh-key-2026-12-08.key -r casino-frontend/dist ubuntu@129.225.127.28:~/casino/frontend-dist
   ```
 - **Why:** Compiling Java and bundling 2,200+ JS modules spikes to 1.5–2 GB RAM, which would stall or OOM a 1 GB `VM.Standard.E2.1.Micro` VPS. Treating the VPS strictly as a runtime host keeps deployments fast and reliable.
+- **Real-World `scp -r` Gotcha:** If `~/casino/frontend-dist` *already* exists on the VPS, `scp -r casino-frontend/dist ...:~/casino/frontend-dist` places the files inside `~/casino/frontend-dist/dist/` instead of overwriting `frontend-dist/`. Remove the old folder first (`rm -rf ~/casino/frontend-dist`) or copy from `frontend-dist/dist/*` so Nginx serves the latest `index.html` and `favicon.svg`.
 
 ### 2. Starting Backing Services & `systemd` Backend Service
 - **What we did:** Started Postgres 16, Redis 7, and RabbitMQ 3 via `docker compose up -d`, copied `frontend-dist/*` to `/var/www/casinocore/`, and created `/etc/systemd/system/casinocore.service`:
