@@ -79,3 +79,14 @@ F1.1 (Vite + Tailwind v4 + shadcn Scaffold)
 #### Task F4.2: Player Stats, Leaderboard & Audit Log (`/stats`) + Final Audit
 - **Goal:** Build `StatsPage.jsx` (`/api/stats/me`, `/api/leaderboard`, `/api/audit/events`), run holistic Reviewer audit + `npm run build` + live full-stack check.
 - **Dependencies:** F2.1, F3.2, F4.1
+
+---
+
+### Milestone 6: Manual Oracle Cloud VPS Deployment & HTTPS (`cherrys-casino.work.gd`)
+
+- **M6.1:** OCI VCN + OS Firewall, SSH & Server Prep (Docker, Nginx, Certbot, Swap)
+- **M6.2:** DNSEXIT `A` Record Update & Propagation Check (`cherrys-casino.work.gd`)
+- **M6.3:** Clone Repo, Configure `.env.prod`, Start Postgres/Redis/RabbitMQ + Spring Boot (`prod`)
+- **M6.4:** Build `casino-frontend/dist/` & Configure Nginx (`/`, `/api/`, `/ws/`)
+- **M6.5:** Obtain Let's Encrypt TLS Certificate (`certbot --nginx`) & Verify Auto-Renewal
+- **M6.6:** Live HTTPS End-to-End Verification (Dice + STOMP Blackjack + Fairness + Stats)
