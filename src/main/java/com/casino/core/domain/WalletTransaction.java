@@ -33,7 +33,6 @@ import java.util.UUID;
 )
 @Getter
 @Setter
-@NoArgsConstructor
 @EqualsAndHashCode(onlyExplicitlyIncluded = true)
 public class WalletTransaction {
 
