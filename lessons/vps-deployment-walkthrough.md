@@ -43,7 +43,8 @@ Nginx on Host (:80 -> 301 redirect, :443 Let's Encrypt TLS)
 
 ### 3. Configuring Nginx Reverse Proxy (`/etc/nginx/sites-available/casinocore`)
 - **What we did:**
-  - Served `/var/www/casinocore` with `try_files $uri $uri/ /index.html;` so React Router URLs (`/dice`, `/blackjack`, `/fairness`, `/stats`) work on direct page refresh.
+  - Served `/var/www/casinocore` with `try_files $uri /index.html;` (note: **without `$uri/`**!) so React Router URLs (`/dice`, `/blackjack`, `/fairness`, `/stats`) work on direct page refresh.
+  - **Real-World Gotcha (`403 Forbidden` on `/dice` reload):** We initially had `try_files $uri $uri/ /index.html;`, which caused Nginx to see the `/var/www/casinocore/dice/` asset folder (where `dice-1.png`..`dice-6.png` live), redirect `/dice` $\rightarrow$ `/dice/`, and return `403 Forbidden` because `/dice/` has no `index.html`. Removing `$uri/` fixes it immediately.
   - Proxied `/api/` to `http://127.0.0.1:8080` with `X-Forwarded-Proto $scheme` (so Spring Boot knows requests arrived over HTTPS and sets `Secure` cookies properly).
   - Proxied `/ws/` with `Upgrade` and `Connection "upgrade"` headers and `proxy_read_timeout 86400s` (so STOMP/SockJS WebSockets stay open without dropping every 60 seconds).
   - Blocked `/api/admin/` (`return 403;`) from the public internet.
