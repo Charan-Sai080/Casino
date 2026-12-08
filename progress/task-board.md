@@ -90,3 +90,11 @@ F1.1 (Vite + Tailwind v4 + shadcn Scaffold)
 - **M6.4:** Build `casino-frontend/dist/` & Configure Nginx (`/`, `/api/`, `/ws/`)
 - **M6.5:** Obtain Let's Encrypt TLS Certificate (`certbot --nginx`) & Verify Auto-Renewal
 - **M6.6:** Live HTTPS End-to-End Verification (Dice + STOMP Blackjack + Fairness + Stats)
+
+---
+
+### Milestone 7: Mobile-First UX & Responsive Polish (Planned)
+
+- **M7.1:** Two-Row Mobile Bet Control (Full-width `16px` `<Input>` + 5-button grid for `[-step]`, `[+step]`, `1/2`, `2x`, `MAX`)
+- **M7.2:** Mobile Header, Blackjack Touch Action Grid & Responsive History/Stats Tables
+- **M7.3:** `375×812` / `390×844` Viewport Verification & Auto-Deploy via CI/CD
