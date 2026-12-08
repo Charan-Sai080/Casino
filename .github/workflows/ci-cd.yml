@@ -1,0 +1,141 @@
+name: CasinoCore CI/CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend-ci:
+    name: Backend Test & Package
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+
+      - name: Run Maven test suite
+        run: ./mvnw test
+
+      - name: Build production JAR
+        run: ./mvnw -DskipTests package
+
+      - name: Upload backend JAR artifact
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-jar
+          path: target/core-0.0.1-SNAPSHOT.jar
+          retention-days: 1
+
+  frontend-ci:
+    name: Frontend Install & Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: casino-frontend/package-lock.json
+
+      - name: Install dependencies & build Vite bundle
+        working-directory: casino-frontend
+        run: |
+          npm ci
+          npm run build
+
+      - name: Upload frontend dist artifact
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dist
+          path: casino-frontend/dist
+          retention-days: 1
+
+  deploy:
+    name: Deploy to Oracle Cloud VPS
+    needs: [backend-ci, frontend-ci]
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download backend JAR
+        uses: actions/download-artifact@v4
+        with:
+          name: backend-jar
+          path: deploy/backend
+
+      - name: Download frontend dist
+        uses: actions/download-artifact@v4
+        with:
+          name: frontend-dist
+          path: deploy/frontend
+
+      - name: Configure SSH key
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+        run: |
+          if [ -z "$VPS_SSH_KEY" ] || [ -z "$VPS_HOST" ]; then
+            echo "Missing VPS_SSH_KEY or VPS_HOST secret. Add them in GitHub Repo Settings -> Secrets -> Actions."
+            exit 1
+          fi
+          mkdir -p ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H "$VPS_HOST" >> ~/.ssh/known_hosts
+
+      - name: Upload artifacts & restart production services
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+        run: |
+          TARGET="${VPS_USER}@${VPS_HOST}"
+          scp -i ~/.ssh/deploy_key deploy/backend/core-0.0.1-SNAPSHOT.jar "${TARGET}:~/casino/app.jar.new"
+          ssh -i ~/.ssh/deploy_key "$TARGET" "rm -rf ~/casino/frontend-dist-new && mkdir -p ~/casino/frontend-dist-new"
+          scp -i ~/.ssh/deploy_key -r deploy/frontend/* "${TARGET}:~/casino/frontend-dist-new/"
+
+          ssh -i ~/.ssh/deploy_key "$TARGET" 'bash -s' <<'REMOTE'
+          set -euo pipefail
+          cd ~/casino
+          git pull --ff-only origin main
+          mv ~/casino/app.jar.new ~/casino/app.jar
+          sudo rm -rf /var/www/casinocore/*
+          sudo cp -r ~/casino/frontend-dist-new/* /var/www/casinocore/
+          rm -rf ~/casino/frontend-dist-new
+          sudo systemctl restart casinocore
+
+          for i in $(seq 1 45); do
+            CODE=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8080/api/wallet/balance || true)
+            if [[ "$CODE" == "401" || "$CODE" == "200" ]]; then
+              echo "Backend healthy (HTTP $CODE)"
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "Backend failed health check after restart"
+          sudo journalctl -u casinocore -n 40 --no-pager
+          exit 1
+          REMOTE
+
+      - name: Post-deploy public HTTPS smoke check
+        run: |
+          FRONT_CODE=$(curl -s -o /dev/null -w "%{http_code}" https://cherrys-casino.work.gd/)
+          API_CODE=$(curl -s -o /dev/null -w "%{http_code}" https://cherrys-casino.work.gd/api/wallet/balance)
+          echo "Frontend HTTPS: $FRONT_CODE | API HTTPS: $API_CODE"
+          test "$FRONT_CODE" = "200"
+          test "$API_CODE" = "401" -o "$API_CODE" = "200"
