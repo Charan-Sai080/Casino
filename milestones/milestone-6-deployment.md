@@ -33,7 +33,12 @@ Nginx on VPS Host (:80 -> redirect, :443 TLS via Let's Encrypt Certbot)
 
 ### Critical Oracle Cloud Gotchas (Fixed in This Plan)
 1. **Dual Firewall:** Oracle Cloud blocks ports `80` and `443` in **two** places: the OCI VCN Security List *and* the VM's OS `iptables`/`ufw`. Both must be opened.
-2. **RAM Check (`1 GB` Micro vs `A1.Flex`):** If your VM is `VM.Standard.E2.1.Micro` (1 GB RAM), add a `2–4 GB` swapfile and avoid building Maven inside the VM (or use `VM.Standard.A1.Flex` ARM64 with 6–24 GB RAM).
+2. **1 GB RAM Limitation (`VM.Standard.E2.1.Micro`) & 4-Part Solution:**
+   - **Why it happens:** In single-AD Free Tier regions like `ap-hyderabad-1`, Ampere `A1.Flex` is often out of capacity, leaving `VM.Standard.E2.1.Micro` (1 OCPU, 1 GB RAM, 46.6 GB SSD). Default Spring Boot + Postgres + Redis + RabbitMQ + compiling (`mvn` / `vite`) would exceed 1 GB and trigger the Linux **OOM Killer**.
+   - **Solution 1 — 4 GB Swapfile:** Create a 4 GB `/swapfile` (`vm.swappiness=10`) on the 46.6 GB SSD so memory spikes never crash processes.
+   - **Solution 2 — Offload Builds:** Build `target/*.jar` and `casino-frontend/dist/` on your Mac (or GitHub Actions) and `scp` them to the VPS instead of compiling on the 1 GB VM.
+   - **Solution 3 — Memory Caps:** Run Spring Boot with `-Xms128m -Xmx300m -XX:+UseSerialGC` (low-overhead GC for 1 vCPU), cap Redis (`--maxmemory 64mb`), and keep RabbitMQ/Postgres lean (~650–750 MB total steady-state).
+   - **Solution 4 — Host Nginx:** Nginx serves static files in ~10 MB RAM and proxies `/api/` + `/ws/` to `127.0.0.1:8080`.
 3. **DNS Before Certbot:** Verify `dig +short cherrys-casino.work.gd` returns your VPS public IP *before* running `certbot --nginx`, otherwise Let's Encrypt HTTP-01 validation fails.
 4. **Never Expose `:8080` / `:5432` / `:6379` / `:5672` Publicly:** Bind backend and databases to `127.0.0.1` so only Nginx on port `443` is public.
 
