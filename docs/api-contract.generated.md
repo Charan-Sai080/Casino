@@ -78,13 +78,13 @@ _Generated deterministically from live Spring MVC, STOMP, and Servlet Filter reg
 - `recordedAt`: `Instant`
 
 ### `BlackjackAction` (enum)
-- Values: `[HIT, STAND, DOUBLE_DOWN]`
+- Values: `[HIT, STAND, DOUBLE_DOWN, SPLIT, SURRENDER]`
 
 ### `BlackjackActionRequest` (record)
 - `action`: `BlackjackAction`
 
 ### `BlackjackOutcome` (enum)
-- Values: `[PLAYER_BLACKJACK, PLAYER_WIN, DEALER_WIN, PUSH, PLAYER_BUST, DEALER_BUST]`
+- Values: `[PLAYER_BLACKJACK, PLAYER_WIN, DEALER_WIN, PUSH, PLAYER_BUST, DEALER_BUST, SURRENDER]`
 
 ### `BlackjackRoundView` (record)
 - `roundId`: `UUID`
@@ -94,15 +94,22 @@ _Generated deterministically from live Spring MVC, STOMP, and Servlet Filter reg
 - `totalBet`: `BigDecimal`
 - `payout`: `BigDecimal`
 - `doubled`: `boolean`
+- `split`: `boolean`
+- `splitDoubled`: `boolean`
+- `activeHandIndex`: `int`
 - `newBalance`: `BigDecimal`
 - `playerCards`: `List<CardView>`
 - `playerScore`: `int`
+- `splitPlayerCards`: `List<CardView>`
+- `splitPlayerScore`: `int`
 - `dealerCards`: `List<CardView>`
 - `dealerScore`: `int`
 - `actions`: `List<BlackjackAction>`
 - `canHit`: `boolean`
 - `canStand`: `boolean`
 - `canDoubleDown`: `boolean`
+- `canSplit`: `boolean`
+- `canSurrender`: `boolean`
 - `serverSeedHash`: `String`
 - `clientSeed`: `String`
 - `nonce`: `long`

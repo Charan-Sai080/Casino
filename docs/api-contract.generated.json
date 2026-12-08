@@ -506,7 +506,7 @@
     },
     "BlackjackAction" : {
       "kind" : "enum",
-      "values" : [ "HIT", "STAND", "DOUBLE_DOWN" ]
+      "values" : [ "HIT", "STAND", "DOUBLE_DOWN", "SPLIT", "SURRENDER" ]
     },
     "BlackjackActionRequest" : {
       "kind" : "record",
@@ -517,7 +517,7 @@
     },
     "BlackjackOutcome" : {
       "kind" : "enum",
-      "values" : [ "PLAYER_BLACKJACK", "PLAYER_WIN", "DEALER_WIN", "PUSH", "PLAYER_BUST", "DEALER_BUST" ]
+      "values" : [ "PLAYER_BLACKJACK", "PLAYER_WIN", "DEALER_WIN", "PUSH", "PLAYER_BUST", "DEALER_BUST", "SURRENDER" ]
     },
     "BlackjackRoundView" : {
       "kind" : "record",
@@ -543,6 +543,15 @@
         "name" : "doubled",
         "type" : "boolean"
       }, {
+        "name" : "split",
+        "type" : "boolean"
+      }, {
+        "name" : "splitDoubled",
+        "type" : "boolean"
+      }, {
+        "name" : "activeHandIndex",
+        "type" : "int"
+      }, {
         "name" : "newBalance",
         "type" : "BigDecimal"
       }, {
@@ -550,6 +559,12 @@
         "type" : "List<CardView>"
       }, {
         "name" : "playerScore",
+        "type" : "int"
+      }, {
+        "name" : "splitPlayerCards",
+        "type" : "List<CardView>"
+      }, {
+        "name" : "splitPlayerScore",
         "type" : "int"
       }, {
         "name" : "dealerCards",
@@ -568,6 +583,12 @@
         "type" : "boolean"
       }, {
         "name" : "canDoubleDown",
+        "type" : "boolean"
+      }, {
+        "name" : "canSplit",
+        "type" : "boolean"
+      }, {
+        "name" : "canSurrender",
         "type" : "boolean"
       }, {
         "name" : "serverSeedHash",
