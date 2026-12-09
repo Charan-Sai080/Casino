@@ -25,11 +25,10 @@ export default function App() {
     const unlock = () => {
       startBackgroundMusic();
     };
-    window.addEventListener('pointerdown', unlock, { once: true });
-    window.addEventListener('keydown', unlock, { once: true });
+    const events = ['pointerdown', 'keydown', 'touchstart', 'click', 'scroll'];
+    events.forEach((evt) => window.addEventListener(evt, unlock, { once: true, passive: true }));
     return () => {
-      window.removeEventListener('pointerdown', unlock);
-      window.removeEventListener('keydown', unlock);
+      events.forEach((evt) => window.removeEventListener(evt, unlock));
     };
   }, []);
 

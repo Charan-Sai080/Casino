@@ -116,6 +116,9 @@ jobs:
           mv ~/casino/app.jar.new ~/casino/app.jar
           sudo rm -rf /var/www/casinocore/*
           sudo cp -r ~/casino/frontend-dist-new/* /var/www/casinocore/
+          if [ -f ~/casino/bg-music.mp3 ]; then
+            sudo cp -f ~/casino/bg-music.mp3 /var/www/casinocore/sounds/bg-music.mp3
+          fi
           rm -rf ~/casino/frontend-dist-new
           sudo systemctl restart casinocore
 

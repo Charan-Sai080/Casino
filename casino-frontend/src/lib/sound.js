@@ -6,8 +6,8 @@ const SOUND_FILES = {
 
 const BGM_SRC = '/sounds/bg-music.mp3';
 const DEFAULT_VOLUME = 0.3;
-const BGM_NORMAL_VOLUME = 0.14;
-const BGM_DUCKED_VOLUME = 0.03;
+const BGM_NORMAL_VOLUME = 0.30;
+const BGM_DUCKED_VOLUME = 0.06;
 
 // Unmuted by default per user preference
 let isMuted = false;
