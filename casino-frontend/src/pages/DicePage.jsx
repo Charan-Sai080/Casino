@@ -516,7 +516,6 @@ export default function DicePage() {
 
         {/* Right/Bottom: Result Display */}
         <motion.div
-          key={`dice-card-${feedback.status === 'loss' ? feedback.key : 'idle'}`}
           animate={
             feedback.status === 'loss'
               ? { x: [0, -10, 10, -8, 8, -4, 4, 0] }

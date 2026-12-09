@@ -373,7 +373,6 @@ export default function BlackjackPage() {
       <ResultFeedback status={feedback.status} triggerKey={feedback.key} />
       {/* Main Blackjack Felt Table */}
       <motion.div
-        key={`bj-table-${feedback.status === 'loss' ? feedback.key : 'idle'}`}
         animate={
           feedback.status === 'loss'
             ? { x: [0, -10, 10, -8, 8, -4, 4, 0] }
@@ -472,6 +471,7 @@ export default function BlackjackPage() {
                     <div>
                       <h4 className="font-semibold text-gold-light">Core Rules</h4>
                       <ul className="mt-1 list-disc space-y-1 pl-5 text-white/75">
+                        <li><strong>Deck &amp; Shuffle:</strong> Uses a <strong>single 52-card deck</strong>, freshly Fisher-Yates shuffled every round (no multi-deck shoe or card carry-over).</li>
                         <li>Get closer to <span className="font-mono text-white">21</span> than the dealer without going over (busting).</li>
                         <li>Aces count as <span className="font-mono text-white">11</span> or <span className="font-mono text-white">1</span> (automatically adjusted to avoid busting). Face cards = <span className="font-mono text-white">10</span>.</li>
                         <li>Dealer stands on all <span className="font-mono text-white">17+</span> (S17) and hits on <span className="font-mono text-white">16</span> or less.</li>
