@@ -4,11 +4,22 @@ const SOUND_FILES = {
   'chip-put': '/sounds/chip-put.mp3',
 };
 
+const BGM_SRC = '/sounds/bg-music.mp3';
 const DEFAULT_VOLUME = 0.3;
+const BGM_NORMAL_VOLUME = 0.14;
+const BGM_DUCKED_VOLUME = 0.03;
 
-let isMuted = true;
+// Unmuted by default per user preference
+let isMuted = false;
 let audioCtx = null;
 const audioCache = new Map();
+
+let bgmAudio = null;
+let bgmFailed = false;
+let duckTimer = null;
+let synthBgmTimer = null;
+let synthBgmMasterGain = null;
+let isBgmRunning = false;
 
 function getAudioContext() {
   if (typeof window === 'undefined') return null;
@@ -19,6 +30,129 @@ function getAudioContext() {
     }
   }
   return audioCtx;
+}
+
+function getTargetBgmVolume(ducked = false) {
+  if (isMuted) return 0;
+  return ducked ? BGM_DUCKED_VOLUME : BGM_NORMAL_VOLUME;
+}
+
+/**
+ * Dampens (ducks) background music briefly while win/lose cues play.
+ */
+export function duckBackgroundMusic(durationMs = 1500) {
+  if (isMuted) return;
+  if (bgmAudio) {
+    bgmAudio.volume = BGM_DUCKED_VOLUME;
+  }
+  if (synthBgmMasterGain && audioCtx) {
+    synthBgmMasterGain.gain.setTargetAtTime(BGM_DUCKED_VOLUME * 0.45, audioCtx.currentTime, 0.06);
+  }
+  if (duckTimer) clearTimeout(duckTimer);
+  duckTimer = setTimeout(() => {
+    if (bgmAudio && !isMuted) {
+      bgmAudio.volume = BGM_NORMAL_VOLUME;
+    }
+    if (synthBgmMasterGain && audioCtx && !isMuted) {
+      synthBgmMasterGain.gain.setTargetAtTime(BGM_NORMAL_VOLUME * 0.45, audioCtx.currentTime, 0.25);
+    }
+  }, durationMs);
+}
+
+/**
+ * Subtle Web Audio warm jazz-lounge chord fallback (Dm9 -> G13 -> Cmaj9 -> A7)
+ * used only if /sounds/bg-music.mp3 is not present.
+ */
+function startSynthBgmLoop() {
+  if (synthBgmTimer || typeof window === 'undefined') return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+
+  if (!synthBgmMasterGain) {
+    synthBgmMasterGain = ctx.createGain();
+    synthBgmMasterGain.gain.setValueAtTime(getTargetBgmVolume(false) * 0.45, ctx.currentTime);
+    synthBgmMasterGain.connect(ctx.destination);
+  }
+
+  const chords = [
+    [293.66, 349.23, 440.0, 523.25, 659.25], // Dm9
+    [196.0, 329.63, 392.0, 493.88, 587.33],  // G13
+    [261.63, 329.63, 392.0, 493.88, 587.33], // Cmaj9
+    [220.0, 277.18, 349.23, 392.0, 523.25],  // A7alt
+  ];
+  let step = 0;
+
+  const playBar = () => {
+    if (isMuted || !isBgmRunning) return;
+    if (ctx.state === 'suspended') {
+      ctx.resume().catch(() => {});
+    }
+    const now = ctx.currentTime;
+    const notes = chords[step % chords.length];
+    step += 1;
+
+    notes.forEach((freq) => {
+      const osc = ctx.createOscillator();
+      const noteGain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now);
+      noteGain.gain.setValueAtTime(0.0001, now);
+      noteGain.gain.linearRampToValueAtTime(0.14, now + 0.35);
+      noteGain.gain.exponentialRampToValueAtTime(0.001, now + 2.8);
+      osc.connect(noteGain);
+      noteGain.connect(synthBgmMasterGain);
+      osc.start(now);
+      osc.stop(now + 2.85);
+    });
+  };
+
+  playBar();
+  synthBgmTimer = setInterval(playBar, 2900);
+}
+
+function stopSynthBgmLoop() {
+  if (synthBgmTimer) {
+    clearInterval(synthBgmTimer);
+    synthBgmTimer = null;
+  }
+}
+
+export function startBackgroundMusic() {
+  if (typeof window === 'undefined' || isMuted) return;
+  isBgmRunning = true;
+
+  if (!bgmFailed && typeof Audio !== 'undefined') {
+    if (!bgmAudio) {
+      bgmAudio = new Audio(BGM_SRC);
+      bgmAudio.loop = true;
+      bgmAudio.volume = BGM_NORMAL_VOLUME;
+      bgmAudio.addEventListener('error', () => {
+        bgmFailed = true;
+        bgmAudio = null;
+        if (!isMuted && isBgmRunning) {
+          startSynthBgmLoop();
+        }
+      });
+    }
+    bgmAudio.volume = BGM_NORMAL_VOLUME;
+    const promise = bgmAudio.play();
+    if (promise && typeof promise.catch === 'function') {
+      promise.catch(() => {
+        // Autoplay blocked until first user gesture; App.jsx retries on pointerdown/keydown
+      });
+    }
+    return;
+  }
+
+  startSynthBgmLoop();
+}
+
+export function pauseBackgroundMusic() {
+  isBgmRunning = false;
+  if (bgmAudio) {
+    bgmAudio.pause();
+  }
+  stopSynthBgmLoop();
 }
 
 /**
@@ -36,7 +170,6 @@ function playSynthFallback(name) {
     const now = ctx.currentTime;
 
     if (name === 'bet-up') {
-      // Crisp ascending chip clink when increasing bet
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = 'sine';
@@ -49,7 +182,6 @@ function playSynthFallback(name) {
       osc.start(now);
       osc.stop(now + 0.07);
     } else if (name === 'bet-down') {
-      // Crisp descending chip clink when decreasing bet
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = 'sine';
@@ -62,7 +194,6 @@ function playSynthFallback(name) {
       osc.start(now);
       osc.stop(now + 0.08);
     } else if (name === 'win') {
-      // Bright ascending C-E-G-C arpeggio chime
       [523.25, 659.25, 783.99, 1046.5].forEach((freq, idx) => {
         const osc = ctx.createOscillator();
         const noteGain = ctx.createGain();
@@ -77,7 +208,6 @@ function playSynthFallback(name) {
         osc.stop(start + 0.23);
       });
     } else if (name === 'lose') {
-      // Subtle descending two-note low tone
       [311.13, 220.0].forEach((freq, idx) => {
         const osc = ctx.createOscillator();
         const noteGain = ctx.createGain();
@@ -92,7 +222,6 @@ function playSynthFallback(name) {
         osc.stop(start + 0.19);
       });
     } else if (name === 'deal' || name === 'card-shuffle') {
-      // Rapid card-snap flicks for card distribution
       [0, 0.06, 0.12].forEach((offset) => {
         const osc = ctx.createOscillator();
         const snapGain = ctx.createGain();
@@ -143,21 +272,30 @@ export function getMuted() {
 
 export function setMuted(muted) {
   isMuted = Boolean(muted);
+  if (isMuted) {
+    pauseBackgroundMusic();
+  } else {
+    startBackgroundMusic();
+  }
 }
 
 export function toggleMuted() {
-  isMuted = !isMuted;
+  setMuted(!isMuted);
   return isMuted;
 }
 
 /**
  * Play a named casino sound effect:
  * 'dice-roll' | 'card-shuffle' | 'deal' | 'chip-put' | 'bet-up' | 'bet-down' | 'win' | 'lose'.
- * Muted by default; safely no-ops if muted or blocked by browser autoplay policy.
+ * Unmuted by default; dampens background music on win/lose.
  */
 export function playSound(name, options = {}) {
   const muted = options.muted !== undefined ? options.muted : isMuted;
   if (muted) return;
+
+  if (name === 'win' || name === 'lose') {
+    duckBackgroundMusic(1500);
+  }
 
   const src = SOUND_FILES[name];
   if (!src || typeof Audio === 'undefined') {

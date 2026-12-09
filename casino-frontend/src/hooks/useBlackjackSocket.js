@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Client } from '@stomp/stompjs';
-import SockJS from 'sockjs-client';
 import { createIdempotencyKey, getActiveBlackjackRound } from '@/lib/api';
 import { useCasinoStore } from '@/store/useCasinoStore';
 
@@ -53,8 +52,11 @@ export function useBlackjackSocket({ onRoundUpdate, onSocketError } = {}) {
   useEffect(() => {
     let active = true;
 
+    const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const brokerURL = `${wsProtocol}//${window.location.host}/ws/casino`;
+
     const client = new Client({
-      webSocketFactory: () => new SockJS('/ws/casino'),
+      brokerURL,
       heartbeatIncoming: 10000,
       heartbeatOutgoing: 10000,
       reconnectDelay: 3000,

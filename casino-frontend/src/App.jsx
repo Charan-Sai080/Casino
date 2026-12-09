@@ -8,6 +8,7 @@ import FairnessPage from '@/pages/FairnessPage';
 import StatsPage from '@/pages/StatsPage';
 import { useCasinoStore } from '@/store/useCasinoStore';
 import { Button } from '@/components/ui/button';
+import { startBackgroundMusic } from '@/lib/sound';
 
 export default function App() {
   const bootstrapSession = useCasinoStore((s) => s.bootstrapSession);
@@ -17,6 +18,20 @@ export default function App() {
   useEffect(() => {
     bootstrapSession();
   }, [bootstrapSession]);
+
+  // Start ambient background music on load (and unlock on first user interaction if browser blocks autoplay)
+  useEffect(() => {
+    startBackgroundMusic();
+    const unlock = () => {
+      startBackgroundMusic();
+    };
+    window.addEventListener('pointerdown', unlock, { once: true });
+    window.addEventListener('keydown', unlock, { once: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
+  }, []);
 
   return (
     <BrowserRouter>
